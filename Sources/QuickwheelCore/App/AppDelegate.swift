@@ -12,7 +12,7 @@ public final class AppDelegate: NSObject, NSApplicationDelegate {
     )
     private lazy var actionRunner = ActionRunner()
     private lazy var overlayController = OverlayWindowController(settingsStore: settingsStore)
-    private lazy var preferencesController = PreferencesWindowController(settingsStore: settingsStore)
+    private lazy var preferencesController = PreferencesWindowController(settingsStore: settingsStore, actionRunner: actionRunner)
     private lazy var onboardingController = OnboardingWindowController(
         recheckHandler: { [weak self] in
             self?.checkAccessibilityAndStartInput(prompt: false)
