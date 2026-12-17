@@ -361,12 +361,27 @@ extension Array where Element == CodingKey {
 }
 
 enum QuickwheelConfigurationFiles {
+    /// Set for development and tests: the app then keeps its files and its
+    /// settings away from the person's real configuration.
+    private static var overridePath: String? {
+        guard let override = ProcessInfo.processInfo.environment["QUICKWHEEL_CONFIG_DIR"], !override.isEmpty else { return nil }
+        return (override as NSString).expandingTildeInPath
+    }
+
     static var directoryURL: URL {
-        if let override = ProcessInfo.processInfo.environment["QUICKWHEEL_CONFIG_DIR"], !override.isEmpty {
-            return URL(fileURLWithPath: (override as NSString).expandingTildeInPath, isDirectory: true)
+        if let overridePath {
+            return URL(fileURLWithPath: overridePath, isDirectory: true)
         }
         let baseURL = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
         return baseURL.appendingPathComponent("Quickwheel", isDirectory: true)
+    }
+
+    /// Standard defaults normally; a suite of its own per overridden folder.
+    static var settingsDefaults: UserDefaults {
+        guard let overridePath else { return .standard }
+        // FNV-1a: stable across launches, unlike `hashValue`.
+        let hash = overridePath.utf8.reduce(UInt64(0xcbf29ce484222325)) { ($0 ^ UInt64($1)) &* 0x100000001b3 }
+        return UserDefaults(suiteName: "com.robertcourson.quickwheel.isolated.\(String(hash, radix: 36))") ?? .standard
     }
 
     static var activeConfigurationURL: URL { directoryURL.appendingPathComponent("active.quickwheel.json") }

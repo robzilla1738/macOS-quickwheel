@@ -4,7 +4,7 @@ import Sparkle
 import UniformTypeIdentifiers
 
 public final class AppDelegate: NSObject, NSApplicationDelegate {
-    private let settingsStore = SettingsStore()
+    private let settingsStore = SettingsStore(userDefaults: QuickwheelConfigurationFiles.settingsDefaults)
     private lazy var history = SettingsHistory(fileURL: QuickwheelConfigurationFiles.historyURL)
     private lazy var configurationService = ConfigurationService(
         settingsStore: settingsStore,

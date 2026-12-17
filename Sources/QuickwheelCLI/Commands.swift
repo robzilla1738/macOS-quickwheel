@@ -111,9 +111,11 @@ struct Commands {
         let workspace = NSWorkspace.shared
         let fileManager = FileManager.default
 
+        // Titles use the app's file name, which is what people type; some apps
+        // localize their display name to something else entirely.
         func describe(_ url: URL) -> (String, String)? {
             guard let identifier = Bundle(url: url)?.bundleIdentifier else { return nil }
-            return (identifier, fileManager.displayName(atPath: url.path).replacingOccurrences(of: ".app", with: ""))
+            return (identifier, url.deletingPathExtension().lastPathComponent)
         }
 
         if value.hasSuffix(".app") || value.contains("/") {

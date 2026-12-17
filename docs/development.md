@@ -53,7 +53,7 @@ export QUICKWHEEL_CONFIG_DIR=/tmp/qw QUICKWHEEL_APP_PATH=$PWD/build/Quickwheel.a
 build/Quickwheel.app/Contents/Helpers/quickwheel status
 ```
 
-The app still uses the real `UserDefaults` domain for settings.
+With `QUICKWHEEL_CONFIG_DIR` set, the app also keeps its settings in a separate defaults suite for that folder, so test runs never touch your real wheel.
 
 ## Accessibility Permission
 
