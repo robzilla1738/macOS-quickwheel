@@ -10,7 +10,9 @@
 		042FF9795C2E6A4687AEBB0F /* ConfigurationValidator.swift in Sources */ = {isa = PBXBuildFile; fileRef = 201B02FFB4E2DF0E32CB59A9 /* ConfigurationValidator.swift */; };
 		0EF377A86F556B0A9F0B579E /* QuickwheelConfigurationDocument.swift in Sources */ = {isa = PBXBuildFile; fileRef = 81FA32013DD82CDBB6CB2DB1 /* QuickwheelConfigurationDocument.swift */; };
 		101BCE6CFBBDA3882AFCC452 /* QuickwheelIcon.icns in Resources */ = {isa = PBXBuildFile; fileRef = C4B5B54A48A9AF31E33CDD9B /* QuickwheelIcon.icns */; };
+		107C46FDA163F120EB1DBBC8 /* GestureTracker.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7C13A481C2E62893232E59B0 /* GestureTracker.swift */; };
 		16A03CD731CBE097C73DE6EB /* AppDelegate.swift in Sources */ = {isa = PBXBuildFile; fileRef = 274F4E90C62F4D450442F17B /* AppDelegate.swift */; };
+		189671F2F3B429DF828BF058 /* AgentsSettingsView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9070420FE16165DE85D4D86B /* AgentsSettingsView.swift */; };
 		2105E29B81F2065634104E1D /* OverlayWindowController.swift in Sources */ = {isa = PBXBuildFile; fileRef = 6D0261FD9A0B93666976E2E3 /* OverlayWindowController.swift */; };
 		29C933B26D02B9F4AD202A21 /* PreferencesWindowController.swift in Sources */ = {isa = PBXBuildFile; fileRef = E206A5996288C7462F8909AC /* PreferencesWindowController.swift */; };
 		4725026C60855D163C67F551 /* MouseCoordinateConverter.swift in Sources */ = {isa = PBXBuildFile; fileRef = 15618D46F92DCF272A8EA37E /* MouseCoordinateConverter.swift */; };
@@ -34,7 +36,9 @@
 		B12B906E5AA958F0330A7DE6 /* QuickwheelCLI in Embed Dependencies */ = {isa = PBXBuildFile; fileRef = 29A4EAB64C2BBC323CCEE414 /* QuickwheelCLI */; settings = {ATTRIBUTES = (CodeSignOnCopy, RemoveHeadersOnCopy, ); }; };
 		B420A37A54483C11632E07CF /* PreferencesView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 0D9A9F032509BF084D15074E /* PreferencesView.swift */; };
 		B5CC735EDD8846A12A35404B /* AppClient.swift in Sources */ = {isa = PBXBuildFile; fileRef = 89CD83AB51EB9FE4FCDA9383 /* AppClient.swift */; };
+		C4F7B7B2EC5131F8FCFF4AB2 /* CommandLineTool.swift in Sources */ = {isa = PBXBuildFile; fileRef = 8D10D0A14C9748520614CD74 /* CommandLineTool.swift */; };
 		C7607EEAFC6197E67D31D78E /* MCPServer.swift in Sources */ = {isa = PBXBuildFile; fileRef = 036F4D0EF215D7F8B482F420 /* MCPServer.swift */; };
+		C95BE2EBD7F93CA7ECC3CEF0 /* GestureHaptics.swift in Sources */ = {isa = PBXBuildFile; fileRef = 2353D1E1C60B76968E1F4A71 /* GestureHaptics.swift */; };
 		D4DAAB6CC8B23929EE35AC8C /* RadialOverlayView.swift in Sources */ = {isa = PBXBuildFile; fileRef = DC7243652346681009BC10B9 /* RadialOverlayView.swift */; };
 		DC87B31F7190BE8D40EB6E91 /* ConfigurationEngine.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1142AC1A195AB7DBC12E8687 /* ConfigurationEngine.swift */; };
 		E1655DFEFBE35E5AE8890B79 /* AgentBridge.swift in Sources */ = {isa = PBXBuildFile; fileRef = 3489FDCA12ED74329788C6EC /* AgentBridge.swift */; };
@@ -76,6 +80,7 @@
 		15618D46F92DCF272A8EA37E /* MouseCoordinateConverter.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MouseCoordinateConverter.swift; sourceTree = "<group>"; };
 		1EEBE0DCF60FB83ABBA88194 /* main.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = main.swift; sourceTree = "<group>"; };
 		201B02FFB4E2DF0E32CB59A9 /* ConfigurationValidator.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ConfigurationValidator.swift; sourceTree = "<group>"; };
+		2353D1E1C60B76968E1F4A71 /* GestureHaptics.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = GestureHaptics.swift; sourceTree = "<group>"; };
 		274F4E90C62F4D450442F17B /* AppDelegate.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AppDelegate.swift; sourceTree = "<group>"; };
 		29A4EAB64C2BBC323CCEE414 /* QuickwheelCLI */ = {isa = PBXFileReference; includeInIndex = 0; path = QuickwheelCLI; sourceTree = BUILT_PRODUCTS_DIR; };
 		3489FDCA12ED74329788C6EC /* AgentBridge.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AgentBridge.swift; sourceTree = "<group>"; };
@@ -89,8 +94,11 @@
 		6872EA91C1485303A944846A /* QuickwheelActionIconResolver.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = QuickwheelActionIconResolver.swift; sourceTree = "<group>"; };
 		6D0261FD9A0B93666976E2E3 /* OverlayWindowController.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = OverlayWindowController.swift; sourceTree = "<group>"; };
 		72773EFC25F11598D646F0C2 /* QuickwheelShortcutParser.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = QuickwheelShortcutParser.swift; sourceTree = "<group>"; };
+		7C13A481C2E62893232E59B0 /* GestureTracker.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = GestureTracker.swift; sourceTree = "<group>"; };
 		81FA32013DD82CDBB6CB2DB1 /* QuickwheelConfigurationDocument.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = QuickwheelConfigurationDocument.swift; sourceTree = "<group>"; };
 		89CD83AB51EB9FE4FCDA9383 /* AppClient.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AppClient.swift; sourceTree = "<group>"; };
+		8D10D0A14C9748520614CD74 /* CommandLineTool.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CommandLineTool.swift; sourceTree = "<group>"; };
+		9070420FE16165DE85D4D86B /* AgentsSettingsView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AgentsSettingsView.swift; sourceTree = "<group>"; };
 		96BCA9426C77E6DC90C90F20 /* SettingsHistory.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SettingsHistory.swift; sourceTree = "<group>"; };
 		A270112763B42D1957A913A6 /* AccessibilityPermission.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AccessibilityPermission.swift; sourceTree = "<group>"; };
 		B600E01B08449750A7465A50 /* OnboardingWindowController.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = OnboardingWindowController.swift; sourceTree = "<group>"; };
@@ -227,7 +235,9 @@
 			children = (
 				3489FDCA12ED74329788C6EC /* AgentBridge.swift */,
 				4CBE3DE40A5D0D07760C77C5 /* AgentGuide.swift */,
+				9070420FE16165DE85D4D86B /* AgentsSettingsView.swift */,
 				09DFD1C2E8E3EF9244872097 /* ChangeToastController.swift */,
+				8D10D0A14C9748520614CD74 /* CommandLineTool.swift */,
 				65CF6A0707997BD595A23FCB /* ConfigurationService.swift */,
 			);
 			path = Agents;
@@ -251,6 +261,8 @@
 			isa = PBXGroup;
 			children = (
 				48399B64F58304B6D6F64467 /* DirectionResolver.swift */,
+				2353D1E1C60B76968E1F4A71 /* GestureHaptics.swift */,
+				7C13A481C2E62893232E59B0 /* GestureTracker.swift */,
 				13438EE1100D0B549425F897 /* InputController.swift */,
 				15618D46F92DCF272A8EA37E /* MouseCoordinateConverter.swift */,
 			);
@@ -370,13 +382,17 @@
 				6A316CE204FAEA6E07079F68 /* ActionRunner.swift in Sources */,
 				E1655DFEFBE35E5AE8890B79 /* AgentBridge.swift in Sources */,
 				4AEB93696CD3C0D3CBE32B6B /* AgentGuide.swift in Sources */,
+				189671F2F3B429DF828BF058 /* AgentsSettingsView.swift in Sources */,
 				16A03CD731CBE097C73DE6EB /* AppDelegate.swift in Sources */,
 				7272C5D61576DDD923D9E370 /* ChangeToastController.swift in Sources */,
+				C4F7B7B2EC5131F8FCFF4AB2 /* CommandLineTool.swift in Sources */,
 				4A6132545E404DEA1DB43606 /* ConfigurationChange.swift in Sources */,
 				DC87B31F7190BE8D40EB6E91 /* ConfigurationEngine.swift in Sources */,
 				FCFF20A1FC4E0A5DA0C30457 /* ConfigurationService.swift in Sources */,
 				042FF9795C2E6A4687AEBB0F /* ConfigurationValidator.swift in Sources */,
 				F8EFA2ED32D745E0C1D093EC /* DirectionResolver.swift in Sources */,
+				C95BE2EBD7F93CA7ECC3CEF0 /* GestureHaptics.swift in Sources */,
+				107C46FDA163F120EB1DBBC8 /* GestureTracker.swift in Sources */,
 				A5599412B1478DB360F4620A /* InputController.swift in Sources */,
 				4725026C60855D163C67F551 /* MouseCoordinateConverter.swift in Sources */,
 				81985304D07508D5A8091C5D /* OnboardingWindowController.swift in Sources */,
