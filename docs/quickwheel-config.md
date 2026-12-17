@@ -4,7 +4,7 @@ Quickwheel can be configured from its settings window, but it is built so people
 
 There are three ways in, from most to least convenient:
 
-1. **The `quickwheel` command** — `quickwheel set 2 up --shortcut cmd+k`.
+1. **The `quickwheel` command** — `quickwheel add --app Safari`.
 2. **The MCP server** — `quickwheel mcp`, for agents that speak MCP.
 3. **Files** — drop a JSON document in `~/Library/Application Support/Quickwheel/inbox/`.
 
@@ -12,9 +12,17 @@ All three go through the same validation and undo path inside the app. Quickwhee
 
 ## The `quickwheel` command
 
-It ships inside the app at `Quickwheel.app/Contents/Helpers/quickwheel`. **Settings › Agents › Install Command** links it into `~/.local/bin`.
+It ships inside the app at `Quickwheel.app/Contents/Helpers/quickwheel`. **Settings › Agents** links it onto your PATH.
+
+### Let any local agent do it
+
+**Settings › Agents › Agent skill › Install** writes a `quickwheel` skill to `~/.agents/skills` (read by Codex and others) and links it into `~/.claude/skills` and `~/.cursor/skills` when those agents are set up. After that, asking Claude Code, Codex or Cursor to "make a Safari shortcut for quickwheel" works from any folder. The skill always points at the command inside the app, so it works even when the command isn't on PATH, and Quickwheel keeps it current when the app moves or updates.
+
+Agents without skills find the command on PATH (`quickwheel --help`), or the guide at `~/Library/Application Support/Quickwheel/AGENTS.md`.
 
 ```sh
+quickwheel add --app Safari                       # next free slot; prints where and how to trigger it
+quickwheel add --shortcut cmd+shift+4 --title Screenshot --layer 3
 quickwheel list                                   # readable list of configured slots
 quickwheel get                                    # full configuration as JSON
 quickwheel get --layer 2                          # one layer
@@ -40,7 +48,9 @@ quickwheel schema                                 # JSON schema
 quickwheel guide                                  # the agent guide (AGENTS.md)
 ```
 
-Options for `set`: exactly one of `--shortcut`, `--url`, `--app`, `--open`, `--reveal`, `--shell`, `--applescript`, `--paste`; plus `--title`, `--icon` (SF Symbol), `--image` (picture file) and `--append`.
+`add` fills slots in the order up, right, down, left, layer by layer (or only on `--layer N`). If the same action is already on the wheel it says where instead of adding a copy.
+
+Options for `add` and `set`: exactly one of `--shortcut`, `--url`, `--app`, `--open`, `--reveal`, `--shell`, `--applescript`, `--paste`; plus `--title`, `--icon` (SF Symbol), `--image` (picture file) and `--append`.
 
 Global options: `--json` prints Quickwheel's full response; `--source "Name"` sets the name the person sees in the change notice (default "Quickwheel CLI"). Commands exit non-zero when nothing was applied.
 
@@ -63,7 +73,7 @@ Or in any MCP client config:
 }
 ```
 
-Tools: `quickwheel_list_slots`, `quickwheel_get_config`, `quickwheel_set_slot`, `quickwheel_clear_slot`, `quickwheel_rename_layer`, `quickwheel_apply_config` (with `dryRun`), `quickwheel_undo`, `quickwheel_run_slot`, `quickwheel_status`, `quickwheel_guide`. Changes are attributed to the MCP client's name, e.g. "Claude Code changed your wheel".
+Tools: `quickwheel_add`, `quickwheel_list_slots`, `quickwheel_get_config`, `quickwheel_set_slot`, `quickwheel_clear_slot`, `quickwheel_rename_layer`, `quickwheel_apply_config` (with `dryRun`), `quickwheel_undo`, `quickwheel_run_slot`, `quickwheel_status`, `quickwheel_guide`. Changes are attributed to the MCP client's name, e.g. "Claude Code changed your wheel".
 
 ## Files
 
@@ -82,6 +92,7 @@ The configuration folder is `~/Library/Application Support/Quickwheel/`:
 Besides plain documents, the inbox accepts requests:
 
 ```json
+{ "op": "add", "action": { "kind": "launchApp", "bundleIdentifier": "com.apple.Safari" }, "layer": 2 }
 { "op": "apply", "id": "my-request", "source": "My Agent", "document": { ... }, "dryRun": false }
 { "op": "validate", "document": { ... } }
 { "op": "undo" }
@@ -167,7 +178,7 @@ The cycle position survives restarts and the wheel previews the step that fires 
 | `pasteText` | `text` (pasted with ⌘V; the clipboard is restored) |
 | `none` | empty |
 
-Every action can also have `title`, `iconName` (an SF Symbol; leave it empty for app and file actions to show the real icon) and `iconImagePath` (a picture; relative paths resolve against the configuration folder).
+Every action can also have `title`, `iconName` (an SF Symbol) and `iconImagePath` (a picture; relative paths resolve against the configuration folder). App actions always show the app's own icon. Files, folders and custom URL schemes (`raycast://`) show their own icon unless `iconName` is set.
 
 ## Validation
 

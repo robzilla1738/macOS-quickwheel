@@ -9,6 +9,8 @@ struct AgentsSettingsView: View {
 
     @State private var installedURL = CommandLineTool.installedURL
     @State private var installError: String?
+    @State private var skillAgents = AgentSkill.reachedAgents
+    @State private var skillError: String?
     @State private var copied: String?
 
     init(service: ConfigurationService) {
@@ -19,6 +21,24 @@ struct AgentsSettingsView: View {
     var body: some View {
         Form {
             Section {
+                LabeledContent {
+                    HStack(spacing: 8) {
+                        if !skillAgents.isEmpty {
+                            Button("Remove", action: uninstallSkill)
+                        }
+                        Button(skillAgents.isEmpty ? "Install" : "Update", action: installSkill)
+                            .disabled(!CommandLineTool.isBundled)
+                    }
+                } label: {
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text("Agent skill")
+                        Text(skillStatus)
+                            .font(.caption)
+                            .foregroundStyle(skillError == nil ? Color.secondary : Color.red)
+                            .textSelection(.enabled)
+                    }
+                }
+
                 LabeledContent {
                     HStack(spacing: 8) {
                         if installedURL != nil {
@@ -44,7 +64,7 @@ struct AgentsSettingsView: View {
                     id: "prompt"
                 )
             } header: {
-                Text("Command line")
+                Text("Local agents")
             }
 
             Section {
@@ -93,7 +113,37 @@ struct AgentsSettingsView: View {
         }
         .formStyle(.grouped)
         .frame(width: 620, height: 600)
-        .onAppear { installedURL = CommandLineTool.installedURL }
+        .onAppear {
+            installedURL = CommandLineTool.installedURL
+            skillAgents = AgentSkill.reachedAgents
+        }
+    }
+
+    private var skillStatus: String {
+        if let skillError { return skillError }
+        if !CommandLineTool.isBundled { return "Not available in this build" }
+        if !skillAgents.isEmpty { return "Installed for \(ListFormatter.localizedString(byJoining: skillAgents))" }
+        return "Lets Claude Code, Codex and Cursor add shortcuts when you ask"
+    }
+
+    private func installSkill() {
+        do {
+            try AgentSkill.install(commandPath: CommandLineTool.bundledURL.path)
+            skillError = nil
+        } catch {
+            skillError = error.localizedDescription
+        }
+        skillAgents = AgentSkill.reachedAgents
+    }
+
+    private func uninstallSkill() {
+        do {
+            try AgentSkill.uninstall()
+            skillError = nil
+        } catch {
+            skillError = error.localizedDescription
+        }
+        skillAgents = AgentSkill.reachedAgents
     }
 
     private var commandStatus: String {

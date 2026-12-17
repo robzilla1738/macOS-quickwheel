@@ -35,6 +35,8 @@ final class AgentBridge {
             return
         }
 
+        try? Data("\(ProcessInfo.processInfo.processIdentifier)".utf8)
+            .write(to: QuickwheelConfigurationFiles.processIDURL, options: .atomic)
         removeStaleResults()
         applyMirrorEditIfNeeded()
         writeMirror(service.settingsStore.settings)
@@ -136,6 +138,12 @@ final class AgentBridge {
             let dryRun = op == "validate" || (object["dryRun"] as? Bool ?? false)
             return service.apply(documentData, source: source, dryRun: dryRun, id: id)
 
+        case "add":
+            guard let action = object["action"] as? [String: Any] else {
+                return AgentResponse(id: id, op: op, ok: false, message: "add needs an \"action\" object.")
+            }
+            return service.add(action: action, layer: object["layer"] as? Int, source: source, id: id)
+
         case "undo":
             return service.undo(id: id)
 
@@ -156,7 +164,7 @@ final class AgentBridge {
             return service.historyResponse(id: id)
 
         default:
-            return AgentResponse(id: id, op: op, ok: false, message: "Unknown op \"\(op)\"; use apply, validate, undo, run, status or history.")
+            return AgentResponse(id: id, op: op, ok: false, message: "Unknown op \"\(op)\"; use add, apply, validate, undo, run, status or history.")
         }
     }
 

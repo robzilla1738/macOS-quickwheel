@@ -24,6 +24,15 @@ struct Commands {
         return try apply(["mode": "merge", "layers": ["\(layer)": [direction: slot]]], dryRun: false)
     }
 
+    /// Puts an action in the next free slot (Quickwheel picks it, so
+    /// concurrent adds never collide), or says where it already is.
+    func add(action: JSONObject, layer: Int?) throws -> JSONObject {
+        if let layer { try checkLayer(layer) }
+        var request: JSONObject = ["op": "add", "source": source, "action": action]
+        request["layer"] = layer
+        return try client.send(request)
+    }
+
     /// Adds an action as the next step of a slot, making a trigger pattern.
     func append(layer: Int, direction: String, action: JSONObject) throws -> JSONObject {
         let direction = try checkDirection(direction)

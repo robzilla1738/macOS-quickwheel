@@ -388,6 +388,8 @@ enum QuickwheelConfigurationFiles {
     static var inboxURL: URL { directoryURL.appendingPathComponent("inbox", isDirectory: true) }
     static var outboxURL: URL { directoryURL.appendingPathComponent("outbox", isDirectory: true) }
     static var historyURL: URL { directoryURL.appendingPathComponent("history.json") }
+    /// The process serving this folder, so the command line talks to the right instance.
+    static var processIDURL: URL { directoryURL.appendingPathComponent(".quickwheel.pid") }
     static var agentGuideURL: URL { directoryURL.appendingPathComponent("AGENTS.md") }
     static var readmeURL: URL { directoryURL.appendingPathComponent("README.md") }
     static var schemaURL: URL { directoryURL.appendingPathComponent("quickwheel-config.schema.json") }

@@ -72,6 +72,9 @@ struct MCPServer {
                 response = try commands.get(layer: arguments["layer"] as? Int)
             case "quickwheel_list_slots":
                 response = SlotDescription.lines(for: try commands.client.currentConfiguration()).joined(separator: "\n")
+            case "quickwheel_add":
+                guard let action = arguments["action"] as? JSONObject else { throw CLIError("Pass \"action\".") }
+                response = try commands.add(action: action, layer: arguments["layer"] as? Int)
             case "quickwheel_set_slot":
                 let slot: Any
                 if let steps = arguments["steps"] as? [JSONObject] {
@@ -148,9 +151,10 @@ struct MCPServer {
 
     private static let instructions = """
     Quickwheel is the person's radial menu: hold a modifier, click, flick up/down/left/right. It has 9 layers \
-    of 4 slots. Read the wheel with quickwheel_list_slots or quickwheel_get_config before changing it, ask before \
-    replacing slots the person already uses, and prefer an empty layer for new sets. Every change shows the \
-    person a notice with Undo; quickwheel_undo reverts the last one.
+    of 4 slots. To add one shortcut ("make a Safari shortcut"), call quickwheel_add: it picks the next free slot \
+    and returns how to trigger it, which you should tell the person. For a placed slot or a whole set, read the \
+    wheel with quickwheel_list_slots first, ask before replacing slots the person already uses, and prefer an \
+    empty layer. Every change shows the person a notice with Undo; quickwheel_undo reverts the last one.
     """
 
     private static let layerProperty: JSONObject = ["type": "integer", "minimum": 1, "maximum": 9, "description": "Layer number, 1–9."]
@@ -188,6 +192,12 @@ struct MCPServer {
     private static let tools: [JSONObject] = [
         tool("quickwheel_list_slots", "List slots", "Readable list of every configured slot, by layer.", readOnly: true),
         tool("quickwheel_get_config", "Get configuration", "The full configuration document, or one layer.", ["layer": layerProperty], readOnly: true),
+        tool(
+            "quickwheel_add", "Add shortcut",
+            "Add an action to the wheel in the next free slot (or the next free slot on `layer`). Use this when the person asks for a new shortcut and doesn't say where. Returns where it went and how to trigger it. If the same action is already on the wheel, it says where instead of adding a copy.",
+            ["action": actionSchema, "layer": layerProperty],
+            required: ["action"]
+        ),
         tool(
             "quickwheel_set_slot", "Set slot",
             "Set one slot to an action, or to 1–4 steps that run in turn on each trigger (e.g. start/stop toggles). Validated before applying.",

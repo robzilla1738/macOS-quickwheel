@@ -86,17 +86,20 @@ struct AppChooser: View {
             NSSound.beep()
             return
         }
+        // Rename the slot unless the person named it: an empty name, or the
+        // previous app's name, follows the new app.
+        let previousName = NSWorkspace.shared.urlForApplication(withBundleIdentifier: action.bundleIdentifier).map(Self.displayName)
         action.bundleIdentifier = identifier
-        if action.title.trimmedForQuickwheel.isEmpty {
+        if action.title.trimmedForQuickwheel.isEmpty || action.title == previousName {
             action.title = Self.displayName(url)
         }
-        if action.iconName.trimmedForQuickwheel == ActionKind.launchApp.symbolName {
-            action.iconName = ""
-        }
+        // The wheel shows the app's own icon; a leftover symbol would only confuse.
+        action.iconName = ""
     }
 
     private static func displayName(_ url: URL) -> String {
-        FileManager.default.displayName(atPath: url.path).replacingOccurrences(of: ".app", with: "")
+        // The file name, as people know the app; some apps localize their display name.
+        url.deletingPathExtension().lastPathComponent
     }
 
     private static var runningApps: [NSRunningApplication] {

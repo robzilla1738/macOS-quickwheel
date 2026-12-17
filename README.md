@@ -52,23 +52,26 @@ Quick flicks fire too: flick toward a slot and release, even if the pointer spri
 
 ## Let your agents set it up
 
-Quickwheel is built to be configured by agents on your behalf. Changes are checked before they apply, and a notice under the menu-bar icon shows what changed, with **Undo**.
+Quickwheel is built to be configured by agents on your behalf. In **Settings › Agents**, install the **Agent skill**. After that, Claude Code, Codex or Cursor in any folder can handle "make a Safari shortcut for quickwheel". Changes are checked before they apply, and a notice under the menu-bar icon shows what changed, with **Undo**.
+
+The skill drives the `quickwheel` command, which you can also use yourself:
 
 ```sh
-quickwheel set 2 up --shortcut cmd+shift+p --title "Command Palette"
-quickwheel set 2 left --app Cursor
+quickwheel add --app Safari                 # next free slot; shows the app's icon
+quickwheel add --shortcut cmd+shift+4 --title Screenshot
+quickwheel set 2 left --app Cursor          # a specific slot
 quickwheel name 2 Coding
 quickwheel list
 quickwheel undo
 ```
 
-Add the MCP server to Claude Code:
+For MCP clients:
 
 ```sh
 claude mcp add quickwheel -- /Applications/Quickwheel.app/Contents/Helpers/quickwheel mcp
 ```
 
-**Settings › Agents** installs the command on your PATH and copies setup snippets for other clients. Agents without either can drop JSON into `~/Library/Application Support/Quickwheel/inbox/` and read the answer from `outbox/`; `active.quickwheel.json` always holds the live configuration. The format, every command, and the MCP tools are in [docs/quickwheel-config.md](docs/quickwheel-config.md).
+Agents without skills, MCP or the command can drop JSON into `~/Library/Application Support/Quickwheel/inbox/` and read the answer from `outbox/`. The format, every command and the MCP tools are in [docs/quickwheel-config.md](docs/quickwheel-config.md).
 
 ## Development
 

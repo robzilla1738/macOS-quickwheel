@@ -6,6 +6,7 @@ quickwheel — configure the Quickwheel radial menu
 USAGE
   quickwheel get [--layer N]             Print the current configuration (JSON)
   quickwheel list                        Show configured slots
+  quickwheel add ACTION [--layer N]      Put an action in the next free slot
   quickwheel set L DIR ACTION [OPTIONS]  Set a slot (L = layer 1–9, DIR = up|down|left|right)
   quickwheel clear L DIR                 Empty a slot
   quickwheel name L NAME                 Rename a layer
@@ -19,7 +20,13 @@ USAGE
   quickwheel guide                       Instructions for agents
   quickwheel mcp                         Run as an MCP server over stdio
 
-ACTIONS (one per set)
+EXAMPLES
+  quickwheel add --app Safari
+  quickwheel add --shortcut cmd+shift+4 --title "Screenshot" --icon camera.viewfinder
+  quickwheel add --url https://github.com/notifications --title "GitHub Inbox"
+  quickwheel set 2 up --shell "open -a Terminal ~/Code" --title "Code folder"
+
+ACTIONS (one per add or set)
   --shortcut cmd+shift+p   --url https://…   --app Safari|com.apple.Safari|/path/App.app
   --open PATH   --reveal PATH   --shell "cmd"   --applescript "script"   --paste "text"
 
@@ -142,7 +149,7 @@ func runCommand() throws -> Int32 {
     let arguments = try Arguments(CommandLine.arguments.dropFirst())
     guard let command = arguments.positional.first else {
         print(usage)
-        return arguments.flags.contains("help") ? 0 : 64
+        return arguments.flags.contains("help") || arguments.flags.contains("h") ? 0 : 64
     }
 
     let json = arguments.flags.contains("json")
@@ -163,6 +170,10 @@ func runCommand() throws -> Int32 {
             SlotDescription.lines(for: document).forEach { print($0) }
         }
         return 0
+
+    case "add":
+        let action = try Commands.action(from: arguments.options)
+        return report(try commands.add(action: action, layer: arguments.options["layer"].flatMap(Int.init)), json: json)
 
     case "set":
         let layer = try parsed.int(0, "layer")

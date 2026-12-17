@@ -68,6 +68,9 @@ public final class AppDelegate: NSObject, NSApplicationDelegate {
             (AccessibilityPermission.isTrusted(prompt: false), self?.inputController?.isRunning == true)
         }
         agentBridge.start()
+        if CommandLineTool.isBundled {
+            AgentSkill.refreshIfInstalled(commandPath: CommandLineTool.bundledURL.path)
+        }
         checkAccessibilityAndStartInput(prompt: true)
     }
 
@@ -307,10 +310,7 @@ public final class AppDelegate: NSObject, NSApplicationDelegate {
                 )
                 item.target = self
                 item.representedObject = "\(layerIndex):\(direction.rawValue)"
-                item.image = statusImage(
-                    named: action.resolvedSymbol(fallback: direction),
-                    accessibilityDescription: action.resolvedTitle(fallback: direction)
-                )
+                item.image = menuImage(for: action, direction: direction)
                 item.isEnabled = slot.isRunnable
                 return item
             }
@@ -469,6 +469,18 @@ public final class AppDelegate: NSObject, NSApplicationDelegate {
         if inputController?.start() != true {
             onboardingController.showEventTapUnavailable()
         }
+    }
+
+    /// App, file and custom-image actions show their picture; others a symbol.
+    private func menuImage(for action: QuickwheelAction, direction: WheelDirection) -> NSImage? {
+        if let image = QuickwheelActionIconResolver.image(for: action)?.copy() as? NSImage {
+            image.size = NSSize(width: 16, height: 16)
+            return image
+        }
+        return statusImage(
+            named: QuickwheelActionIconResolver.symbolName(for: action, fallback: direction),
+            accessibilityDescription: action.resolvedTitle(fallback: direction)
+        )
     }
 
     private func statusImage(named symbolName: String, accessibilityDescription: String) -> NSImage? {

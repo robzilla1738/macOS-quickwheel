@@ -127,6 +127,45 @@ final class ConfigurationEngineTests: XCTestCase {
         return (service, { defaults.removePersistentDomain(forName: suiteName) })
     }
 
+    func testAddFillsTheNextFreeSlotAndExplainsHowToUseIt() throws {
+        let (service, cleanup) = try makeService()
+        defer { cleanup() }
+        let safari: [String: Any] = ["kind": "launchApp", "bundleIdentifier": "com.apple.Safari", "title": "Safari"]
+
+        let first = service.add(action: safari, layer: nil, source: "Test Agent")
+        XCTAssertTrue(first.applied)
+        XCTAssertEqual(first.slot, SlotLocation(layer: 2, direction: "up"))
+        XCTAssertTrue(first.message.contains("press 2, then click and drag up"), first.message)
+
+        let second = service.add(action: ["kind": "keyboardShortcut", "shortcutKey": "cmd+shift+4"], layer: nil, source: "Test Agent")
+        XCTAssertEqual(second.slot, SlotLocation(layer: 2, direction: "right"))
+    }
+
+    func testAddReportsAnActionAlreadyOnTheWheel() throws {
+        let (service, cleanup) = try makeService()
+        defer { cleanup() }
+        _ = service.add(action: ["kind": "keyboardShortcut", "shortcutKey": "cmd+k"], layer: 3, source: "A")
+
+        let again = service.add(action: ["kind": "keyboardShortcut", "shortcutKey": "command+K", "title": "Other"], layer: nil, source: "B")
+        XCTAssertTrue(again.ok)
+        XCTAssertFalse(again.applied)
+        XCTAssertEqual(again.slot, SlotLocation(layer: 3, direction: "up"))
+        XCTAssertEqual(service.history.entries.count, 1)
+    }
+
+    func testAddValidatesAndRespectsFullLayers() throws {
+        let (service, cleanup) = try makeService()
+        defer { cleanup() }
+
+        let invalid = service.add(action: ["kind": "launchapp", "bundleIdentifier": "x"], layer: nil, source: "A")
+        XCTAssertFalse(invalid.ok)
+        XCTAssertTrue(invalid.errors.contains { $0.message.contains("did you mean \"launchApp\"") })
+
+        let full = service.add(action: ["kind": "openURL", "urlString": "https://example.com"], layer: 1, source: "A")
+        XCTAssertFalse(full.ok)
+        XCTAssertTrue(full.message.contains("Layer 1 is full"))
+    }
+
     func testApplyRecordsHistoryAndUndoRestores() throws {
         let (service, cleanup) = try makeService()
         defer { cleanup() }

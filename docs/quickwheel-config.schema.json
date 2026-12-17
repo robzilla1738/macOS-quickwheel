@@ -83,7 +83,7 @@
       "properties": {
         "id": { "type": "string" },
         "title": { "type": "string" },
-        "iconName": { "type": "string", "description": "SF Symbol name. Empty uses the app or file icon when there is one." },
+        "iconName": { "type": "string", "description": "SF Symbol name. launchApp always shows the app's icon; for files, folders and custom URL schemes an empty value uses their icon." },
         "iconImagePath": { "type": "string", "description": "Custom icon image. Relative paths resolve against the Quickwheel configuration folder." },
         "kind": {
           "type": "string",

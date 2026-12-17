@@ -102,3 +102,26 @@ extension QuickwheelAction {
         return symbols + (key.count == 1 ? key.uppercased() : key.capitalized)
     }
 }
+
+extension QuickwheelAction {
+    /// Same kind doing the same thing (app, link, file, keys, command or
+    /// text), whatever the title or icon.
+    func hasSameTarget(as other: QuickwheelAction) -> Bool {
+        guard kind == other.kind else { return false }
+        func same(_ lhs: String, _ rhs: String) -> Bool {
+            let lhs = lhs.trimmedForQuickwheel
+            return !lhs.isEmpty && lhs.caseInsensitiveCompare(rhs.trimmedForQuickwheel) == .orderedSame
+        }
+        switch kind {
+        case .none: return false
+        case .launchApp: return same(bundleIdentifier, other.bundleIdentifier)
+        case .openURL: return same(urlString, other.urlString)
+        case .openFile, .revealInFinder:
+            return same((filePath as NSString).expandingTildeInPath, (other.filePath as NSString).expandingTildeInPath)
+        case .keyboardShortcut: return shortcutKeyCode == other.shortcutKeyCode && shortcutModifiers == other.shortcutModifiers
+        case .shellCommand: return same(shellCommand, other.shellCommand)
+        case .appleScript: return same(appleScript, other.appleScript)
+        case .pasteText: return same(text, other.text)
+        }
+    }
+}

@@ -8,7 +8,7 @@ struct ActionFields: View {
     var body: some View {
         TextField("Name", text: $action.title, prompt: Text(direction.displayName))
 
-        Picker("Type", selection: $action.kind) {
+        Picker("Type", selection: Binding(get: { action.kind }, set: changeKind)) {
             ForEach(ActionKind.allCases) { kind in
                 Label(kind.displayName, systemImage: kind.symbolName).tag(kind)
                 if kind == .none || kind == .launchApp || kind == .appleScript {
@@ -22,6 +22,18 @@ struct ActionFields: View {
         if let issue = ActionValidation.issue(for: action) {
             IssueRow(message: issue)
         }
+    }
+
+    /// A name and symbol that described a working action belong to it, not to
+    /// the new type: clear them so the new target (an app, a link) can name
+    /// the slot. A name typed for a still-empty step is kept.
+    private func changeKind(to kind: ActionKind) {
+        guard kind != action.kind else { return }
+        if action.isRunnable {
+            action.title = ""
+            action.iconName = ""
+        }
+        action.kind = kind
     }
 
     @ViewBuilder
@@ -95,18 +107,26 @@ struct IssueRow: View {
     }
 }
 
-/// Icon rows: SF Symbol (or automatic) and an optional custom image.
+/// Icon rows: SF Symbol (or automatic) and an optional custom image. App
+/// actions always show the app's own icon, so they have no symbol to pick.
 struct IconFields: View {
     @Binding var action: QuickwheelAction
     let direction: WheelDirection
 
     var body: some View {
-        LabeledContent("Symbol") {
-            SymbolPickerButton(
-                symbolName: $action.iconName,
-                automaticSymbol: automaticSymbol,
-                automaticImage: automaticImage
-            )
+        if action.kind == .launchApp {
+            LabeledContent("Icon") {
+                Text(automaticImage == nil ? "Choose an app" : "The app's icon")
+                    .foregroundStyle(.secondary)
+            }
+        } else {
+            LabeledContent("Symbol") {
+                SymbolPickerButton(
+                    symbolName: $action.iconName,
+                    automaticSymbol: automaticSymbol,
+                    automaticImage: automaticImage
+                )
+            }
         }
         LabeledContent("Image") {
             IconWell(iconImagePath: $action.iconImagePath)

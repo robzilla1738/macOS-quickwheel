@@ -50,7 +50,7 @@ enum CommandLineTool {
     }
 
     static var agentPrompt: String {
-        "Set up my Quickwheel radial menu. Run `\(installedURL == nil ? bundledURL.path : name) guide` to learn how, look at what I have with `list`, then ask me what I want on it."
+        "Use Quickwheel, my radial menu, to make shortcuts for me. Run `\(installedURL == nil ? bundledURL.path : name) --help` to see how, then check what I have with `list`."
     }
 
     @discardableResult

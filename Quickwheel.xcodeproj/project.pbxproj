@@ -47,6 +47,7 @@
 		B12B906E5AA958F0330A7DE6 /* QuickwheelCLI in Embed Dependencies */ = {isa = PBXBuildFile; fileRef = 29A4EAB64C2BBC323CCEE414 /* QuickwheelCLI */; settings = {ATTRIBUTES = (CodeSignOnCopy, RemoveHeadersOnCopy, ); }; };
 		B5CC735EDD8846A12A35404B /* AppClient.swift in Sources */ = {isa = PBXBuildFile; fileRef = 89CD83AB51EB9FE4FCDA9383 /* AppClient.swift */; };
 		BAF765018973CFCA99ECFF3C /* GeneralSettingsView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 2479AF8A153420645B5DF939 /* GeneralSettingsView.swift */; };
+		C3DAA295480F375D5820FF84 /* AgentSkill.swift in Sources */ = {isa = PBXBuildFile; fileRef = D31B2453B2C82965D65C713E /* AgentSkill.swift */; };
 		C4F7B7B2EC5131F8FCFF4AB2 /* CommandLineTool.swift in Sources */ = {isa = PBXBuildFile; fileRef = 8D10D0A14C9748520614CD74 /* CommandLineTool.swift */; };
 		C7607EEAFC6197E67D31D78E /* MCPServer.swift in Sources */ = {isa = PBXBuildFile; fileRef = 036F4D0EF215D7F8B482F420 /* MCPServer.swift */; };
 		C95BE2EBD7F93CA7ECC3CEF0 /* GestureHaptics.swift in Sources */ = {isa = PBXBuildFile; fileRef = 2353D1E1C60B76968E1F4A71 /* GestureHaptics.swift */; };
@@ -131,6 +132,7 @@
 		C0428353D4BEDE7F28DC1D22 /* SlotInspector.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SlotInspector.swift; sourceTree = "<group>"; };
 		C4B5B54A48A9AF31E33CDD9B /* QuickwheelIcon.icns */ = {isa = PBXFileReference; lastKnownFileType = image.icns; path = QuickwheelIcon.icns; sourceTree = "<group>"; };
 		CCEFE1755B17F7FC2AB3855B /* Quickwheel.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = Quickwheel.app; sourceTree = BUILT_PRODUCTS_DIR; };
+		D31B2453B2C82965D65C713E /* AgentSkill.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AgentSkill.swift; sourceTree = "<group>"; };
 		D6BE38B105281A25AD3F3017 /* SymbolCatalog.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SymbolCatalog.swift; sourceTree = "<group>"; };
 		D949B34E3903D29274D149AE /* LayerBar.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LayerBar.swift; sourceTree = "<group>"; };
 		DC7243652346681009BC10B9 /* RadialOverlayView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RadialOverlayView.swift; sourceTree = "<group>"; };
@@ -288,6 +290,7 @@
 			children = (
 				3489FDCA12ED74329788C6EC /* AgentBridge.swift */,
 				4CBE3DE40A5D0D07760C77C5 /* AgentGuide.swift */,
+				D31B2453B2C82965D65C713E /* AgentSkill.swift */,
 				9070420FE16165DE85D4D86B /* AgentsSettingsView.swift */,
 				09DFD1C2E8E3EF9244872097 /* ChangeToastController.swift */,
 				8D10D0A14C9748520614CD74 /* CommandLineTool.swift */,
@@ -437,6 +440,7 @@
 				91AFCE43138209B54C940533 /* ActionValidation.swift in Sources */,
 				E1655DFEFBE35E5AE8890B79 /* AgentBridge.swift in Sources */,
 				4AEB93696CD3C0D3CBE32B6B /* AgentGuide.swift in Sources */,
+				C3DAA295480F375D5820FF84 /* AgentSkill.swift in Sources */,
 				189671F2F3B429DF828BF058 /* AgentsSettingsView.swift in Sources */,
 				16A03CD731CBE097C73DE6EB /* AppDelegate.swift in Sources */,
 				7272C5D61576DDD923D9E370 /* ChangeToastController.swift in Sources */,

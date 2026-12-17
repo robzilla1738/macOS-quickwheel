@@ -14,12 +14,22 @@ enum AgentGuide {
 
     ## Preferred: the `quickwheel` command
 
+    To add one shortcut, use `add`. It picks the next free slot and prints where it went and how to
+    trigger it; tell the person that line. If the same action is already on the wheel it says where.
+
     ```sh
-    quickwheel get                     # full current config as JSON
+    quickwheel add --app Safari                          # the wheel shows the app's own icon
+    quickwheel add --shortcut cmd+shift+4 --title Screenshot --icon camera.viewfinder
+    quickwheel add --url https://github.com --title GitHub --layer 2
+    ```
+
+    For a specific slot, a toggle, or a whole layout:
+
+    ```sh
     quickwheel list                    # readable table of every configured slot
+    quickwheel get                     # full current config as JSON
     quickwheel set 2 up --shortcut cmd+k --title "Inline Edit" --icon wand.and.sparkles
-    quickwheel set 1 left --app Safari
-    quickwheel set 1 down --url https://github.com --title GitHub
+    quickwheel set 3 right --url spokenly://toggle --title Stop --append   # adds a second step
     quickwheel clear 2 up
     quickwheel name 2 Coding
     quickwheel apply config.json       # merge or replace from a document (or - for stdin)
@@ -28,6 +38,9 @@ enum AgentGuide {
     quickwheel run 2 up                # fire a slot
     quickwheel schema                  # JSON schema for documents
     ```
+
+    Actions: `--app`, `--shortcut`, `--url`, `--open`, `--reveal`, `--shell`, `--applescript`, `--paste`;
+    plus `--title`, `--icon` (SF Symbol), `--image` (picture file).
 
     Add `--json` for machine-readable output and `--source "Your Agent"` so the person sees who changed
     their wheel. Every change shows a notice with Undo. Quickwheel launches itself if needed.
@@ -44,6 +57,9 @@ enum AgentGuide {
     ```json
     { "ok": true, "changes": ["Layer 2 · Up: Inline Edit (⌘K)"], "errors": [], "warnings": [] }
     ```
+
+    To add one action to the next free slot, drop a request instead of a document:
+    `{ "op": "add", "source": "Your Agent", "action": { "kind": "launchApp", "bundleIdentifier": "com.apple.Safari" } }`.
 
     `active.quickwheel.json` always holds the complete current configuration. Read it to see the wheel.
     Editing it also works (the whole file is applied), but `inbox/` patches are safer.
@@ -85,8 +101,9 @@ enum AgentGuide {
     | `pasteText` | `text` |
     | `none` | empty slot |
 
-    Optional on every action: `title`, `iconName` (an SF Symbol; leave empty for app/file actions to use the
-    real icon), `iconImagePath` (an image; relative paths resolve against this folder).
+    Optional on every action: `title`, `iconName` (an SF Symbol), `iconImagePath` (an image; relative paths
+    resolve against this folder). `launchApp` always shows the app's icon. Files, folders and custom URL
+    schemes (`raycast://`) show their own icon unless `iconName` is set.
 
     Ask before replacing slots the person already uses, and prefer an empty layer for new sets.
     """
@@ -177,7 +194,7 @@ enum AgentGuide {
           "properties": {
             "id": { "type": "string" },
             "title": { "type": "string" },
-            "iconName": { "type": "string", "description": "SF Symbol name. Empty uses the app or file icon when there is one." },
+            "iconName": { "type": "string", "description": "SF Symbol name. launchApp always shows the app's icon; for files, folders and custom URL schemes an empty value uses their icon." },
             "iconImagePath": { "type": "string", "description": "Custom icon image. Relative paths resolve against the Quickwheel configuration folder." },
             "kind": {
               "type": "string",

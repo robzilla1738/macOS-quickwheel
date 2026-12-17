@@ -25,11 +25,11 @@ struct AppClient {
     var outbox: URL { directory.appendingPathComponent("outbox", isDirectory: true) }
     var activeConfiguration: URL { directory.appendingPathComponent("active.quickwheel.json") }
 
-    /// Sends a request and waits for Quickwheel's answer, launching the app
-    /// in the background when it is not running.
+    /// Sends a request and waits for Quickwheel's answer. The request goes
+    /// first and the app is launched only if nothing answers: sandboxed agents
+    /// can't see other processes or launch apps, but can still reach a
+    /// running Quickwheel through its folder.
     func send(_ request: JSONObject, timeout: TimeInterval = 10) throws -> JSONObject {
-        try ensureAppRunning()
-
         var request = request
         let id = UUID().uuidString
         request["id"] = id
@@ -42,18 +42,35 @@ struct AppClient {
         try fileManager.moveItem(at: staging, to: target)
 
         let result = outbox.appendingPathComponent("\(id).json")
-        let deadline = Date().addingTimeInterval(timeout)
-        while Date() < deadline {
-            if let data = try? Data(contentsOf: result),
+        if let response = waitForResponse(at: result, seconds: isAppRunning ? timeout : 1.5) {
+            return response
+        }
+
+        do {
+            try launchApp()
+        } catch {
+            if let response = waitForResponse(at: result, seconds: 0.5) { return response }
+            try? fileManager.removeItem(at: target)
+            throw error
+        }
+        if let response = waitForResponse(at: result, seconds: timeout) {
+            return response
+        }
+        try? fileManager.removeItem(at: target)
+        throw CLIError("Quickwheel did not answer within \(Int(timeout)) seconds. Open Quickwheel and try again.")
+    }
+
+    private func waitForResponse(at url: URL, seconds: TimeInterval) -> JSONObject? {
+        let deadline = Date().addingTimeInterval(seconds)
+        repeat {
+            if let data = try? Data(contentsOf: url),
                let response = (try? JSONSerialization.jsonObject(with: data)) as? JSONObject {
-                try? fileManager.removeItem(at: result)
+                try? FileManager.default.removeItem(at: url)
                 return response
             }
             Thread.sleep(forTimeInterval: 0.04)
-        }
-
-        try? fileManager.removeItem(at: target)
-        throw CLIError("Quickwheel did not answer within \(Int(timeout)) seconds. Is it running?")
+        } while Date() < deadline
+        return nil
     }
 
     /// The live configuration document Quickwheel mirrors to disk.
@@ -81,12 +98,27 @@ struct AppClient {
         return try String(contentsOf: url, encoding: .utf8)
     }
 
+    /// True when a Quickwheel instance is serving this folder. Another
+    /// instance (say, the person's own while testing with a scratch folder)
+    /// doesn't count.
     var isAppRunning: Bool {
-        !NSRunningApplication.runningApplications(withBundleIdentifier: Self.bundleIdentifier).isEmpty
+        let pidURL = directory.appendingPathComponent(".quickwheel.pid")
+        guard
+            let text = try? String(contentsOf: pidURL, encoding: .utf8),
+            let pid = pid_t(text.trimmingCharacters(in: .whitespacesAndNewlines)),
+            let app = NSRunningApplication(processIdentifier: pid)
+        else {
+            return false
+        }
+        return app.bundleIdentifier == Self.bundleIdentifier && !app.isTerminated
     }
 
     func ensureAppRunning() throws {
         guard !isAppRunning else { return }
+        try launchApp()
+    }
+
+    private func launchApp() throws {
         guard let appURL = Self.appURL else {
             throw CLIError("Quickwheel.app is not installed. Download it from https://github.com/robzilla1738/macOS-quickwheel/releases/latest")
         }
@@ -96,6 +128,8 @@ struct AppClient {
         configuration.addsToRecentItems = false
         if let override = ProcessInfo.processInfo.environment["QUICKWHEEL_CONFIG_DIR"] {
             configuration.environment = ["QUICKWHEEL_CONFIG_DIR": override]
+            // A separate folder gets its own instance, even when one is running already.
+            configuration.createsNewApplicationInstance = true
         }
         let semaphore = DispatchSemaphore(value: 0)
         var launchError: Error?
@@ -105,7 +139,10 @@ struct AppClient {
         }
         semaphore.wait()
         if let launchError {
-            throw CLIError("Could not launch Quickwheel: \(launchError.localizedDescription)")
+            throw CLIError(
+                "Quickwheel isn't running and couldn't be started from here (\(launchError.localizedDescription)). "
+                    + "Sandboxed agents can't launch apps: open Quickwheel, then run this again."
+            )
         }
 
         // Give the app a moment to start watching its inbox.

@@ -301,27 +301,28 @@ struct QuickwheelAction: Codable, Equatable, Identifiable {
         }
     }
 
-    /// Compact encoding: empty fields are omitted and key-code fields are only
-    /// written for shortcut actions, so exported configs stay readable for
-    /// people and agents. Decoding fills every omitted field with its default.
+    /// Compact encoding: only the fields this kind uses, and none that are
+    /// empty, so saved and exported configs say exactly what the action does.
+    /// Decoding fills every omitted field with its default.
     func encode(to encoder: Encoder) throws {
         var container = encoder.container(keyedBy: CodingKeys.self)
         try container.encode(id, forKey: .id)
         try container.encode(kind, forKey: .kind)
 
-        let optionalFields: [(String, CodingKeys)] = [
-            (title, .title),
-            (iconName, .iconName),
-            (iconImagePath, .iconImagePath),
-            (urlString, .urlString),
-            (filePath, .filePath),
-            (bundleIdentifier, .bundleIdentifier),
-            (shellCommand, .shellCommand),
-            (appleScript, .appleScript),
-            (text, .text),
-            (shortcutKey, .shortcutKey)
-        ]
-        for (value, key) in optionalFields where !value.isEmpty {
+        // App actions always show the app's icon, so a symbol would be dead data.
+        let symbol = kind == .launchApp ? "" : iconName
+        var fields: [(String, CodingKeys)] = [(title, .title), (symbol, .iconName), (iconImagePath, .iconImagePath)]
+        switch kind {
+        case .none: break
+        case .openURL: fields.append((urlString, .urlString))
+        case .openFile, .revealInFinder: fields.append((filePath, .filePath))
+        case .launchApp: fields.append((bundleIdentifier, .bundleIdentifier))
+        case .shellCommand: fields.append((shellCommand, .shellCommand))
+        case .appleScript: fields.append((appleScript, .appleScript))
+        case .pasteText: fields.append((text, .text))
+        case .keyboardShortcut: fields.append((shortcutKey, .shortcutKey))
+        }
+        for (value, key) in fields where !value.isEmpty {
             try container.encode(value, forKey: key)
         }
 
