@@ -1,14 +1,6 @@
-import AppKit
 import CoreGraphics
 
 enum MouseCoordinateConverter {
-    static func appKitLocation(from event: CGEvent) -> CGPoint {
-        appKitPoint(
-            fromQuartzPoint: event.location,
-            screenFrames: NSScreen.screens.map(\.frame)
-        )
-    }
-
     static func appKitPoint(fromQuartzPoint quartzPoint: CGPoint, screenFrames: [CGRect]) -> CGPoint {
         // Quartz global coordinates originate at the top-left of the primary
         // screen; AppKit at its bottom-left. Flip against the primary screen
