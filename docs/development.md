@@ -22,9 +22,11 @@ scripts/release.sh   # Developer ID sign, notarize, staple, zip
 
 ## Architecture
 
-- `InputController`: owns the global CGEvent tap, modifier and layer-digit tracking, mouse tracking, event swallowing, direction resolution, and cycle advancement on fire.
-- `OverlayWindowController`: owns the non-activating floating panel, passes gesture state into SwiftUI, and snapshots cycle indices when the wheel opens or the layer switches.
-- `RadialOverlayView`: renders the minimal joystick overlay, safe canvas padding, slots with next-step previews and step badges, the active layer indicator, hover state, and automatic icons.
+- `InputController`: owns the global CGEvent tap, modifier and layer-digit tracking, event swallowing, and cycle advancement on fire. Actions run the moment the mouse is released; the overlay animates out on its own.
+- `GestureTracker`: pure per-gesture state: selection with `DirectionResolver` hysteresis (9° past a boundary, 6pt inside the dead zone) and fast-flick resolution (a release within 0.3s that sprang back inside the dead zone fires toward the furthest point reached).
+- `GestureHaptics`: trackpad ticks on selection change, layer switch and fire.
+- `OverlayWindowController`: owns the non-activating floating panel, the spring-in, fire-pulse and cancel animations (a new gesture can interrupt an out-animation), and snapshots cycle indices when the wheel opens or the layer switches.
+- `RadialOverlayView`: renders the dark HUD wheel: a puck that tracks the pointer 1:1 with soft resistance, slots with next-step previews and step badges, outward labels, and the layer chip with nine dots. Slot icons are resolved once per layer, not per mouse move.
 - `SettingsStore`: persists Codable settings in UserDefaults, exposes starter presets, and tracks per-slot cycle positions (`quickwheel.cycleIndices.v1`).
 - `ActionRunner`: executes URLs, files, app launches, shell commands, AppleScript, paste text, and keyboard shortcuts.
 - `QuickwheelConfigurationDocument`: decodes configuration documents (schema v3) into merge patches or full replacements; v1, v2 and bare settings still load. Decoding errors are rewritten as `path: problem`.
@@ -66,7 +68,7 @@ If the event tap cannot be installed, the app shows the onboarding window again.
 
 ## Overlay Sizing
 
-The configured `overlaySize` controls the visual wheel spacing. The actual `NSPanel` uses additional transparent padding from `RadialOverlayLayout` so selected icons, labels, hover scaling, and shadows have enough room and do not clip.
+The configured `overlaySize` controls the visual wheel spacing. The transparent `NSPanel` canvas is computed by `RadialOverlayLayout` from everything the wheel can draw (pulsed slots, outward labels, the layer chip and shadows), so nothing clips from 144 to 260pt. Layout tests cover clipping, puck clearance, label placement and the puck's travel curve.
 
 ## Testing Notes
 
