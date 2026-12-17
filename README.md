@@ -37,13 +37,16 @@ Quickwheel checks for updates with Sparkle and uses the GitHub release feed conf
 2. Grant Accessibility permission when prompted.
 3. Hold the configured modifier, left-click, drag toward a slot, and release.
 4. Press 1–9 with the modifier held — before clicking or while the wheel is open — to switch layers.
-5. Release inside the dead zone to cancel, or press Escape.
+5. Return to the center slowly and release to cancel, or press Escape.
 
-Customize everything from the menu-bar item under **Customize Wheel...**:
+Open **Customize Wheel...** from the menu-bar item:
 
-- Pick a layer with the segmented control, then click a direction slot to edit it.
-- Use **Add Step** in the Trigger Pattern section to make a slot cycle through multiple actions.
-- Drop an image onto the **Image** well (or click Choose...) to give an action a custom icon.
+- **Wheel** — pick a layer, click a slot on the wheel to edit it, and drag one slot onto another to swap them. Right-click a slot to copy or clear it; the layer menu loads starter sets and copies whole layers.
+- **Add Step** turns a slot into a trigger pattern that cycles through up to four actions.
+- Record shortcuts by pressing them, pick SF Symbols from the icon picker, or drop an app, file or image onto its field in the inspector.
+- **General** holds the trigger key, wheel size, dead zone and open at login. **Agents** connects Claude Code and other tools.
+
+Quick flicks fire too: flick toward a slot and release, even if the pointer springs back to the center.
 
 > **Note on layer digits:** the 1–9 keys are never swallowed when pressed before clicking, so app shortcuts like ⌘1 still reach the frontmost app. Digits pressed while the wheel is already open are consumed by Quickwheel.
 

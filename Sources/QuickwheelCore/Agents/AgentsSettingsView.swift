@@ -92,6 +92,7 @@ struct AgentsSettingsView: View {
             }
         }
         .formStyle(.grouped)
+        .frame(width: 620, height: 600)
         .onAppear { installedURL = CommandLineTool.installedURL }
     }
 

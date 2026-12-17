@@ -23,7 +23,11 @@ public final class AppDelegate: NSObject, NSApplicationDelegate {
     )
     private lazy var actionRunner = ActionRunner()
     private lazy var overlayController = OverlayWindowController(settingsStore: settingsStore)
-    private lazy var preferencesController = PreferencesWindowController(settingsStore: settingsStore)
+    private lazy var preferencesController = PreferencesWindowController(
+        settingsStore: settingsStore,
+        actionRunner: actionRunner,
+        configurationService: configurationService
+    )
     private lazy var onboardingController = OnboardingWindowController(
         recheckHandler: { [weak self] in
             self?.checkAccessibilityAndStartInput(prompt: false)
@@ -98,9 +102,7 @@ public final class AppDelegate: NSObject, NSApplicationDelegate {
     }
 
     @objc private func openPreferences(_ sender: Any?) {
-        preferencesController.showWindow(nil)
-        preferencesController.window?.makeKeyAndOrderFront(nil)
-        NSApp.activate(ignoringOtherApps: true)
+        preferencesController.show(.wheel)
     }
 
     @objc private func toggleEnabled(_ sender: Any?) {
