@@ -8,7 +8,8 @@ let package = Package(
         .macOS(.v13)
     ],
     products: [
-        .executable(name: "Quickwheel", targets: ["Quickwheel"])
+        .executable(name: "Quickwheel", targets: ["Quickwheel"]),
+        .executable(name: "QuickwheelCLI", targets: ["QuickwheelCLI"])
     ],
     dependencies: [
         .package(url: "https://github.com/sparkle-project/Sparkle", from: "2.8.0")
@@ -17,6 +18,9 @@ let package = Package(
         .executableTarget(
             name: "Quickwheel",
             dependencies: ["QuickwheelCore"]
+        ),
+        .executableTarget(
+            name: "QuickwheelCLI"
         ),
         .target(
             name: "QuickwheelCore",

@@ -29,7 +29,7 @@ Quickwheel checks for updates with Sparkle and uses the GitHub release feed conf
 - **Custom activation modifier** — left/right/either Command, Option, Control, or Shift.
 - **Configurable feel** — dead-zone radius, wheel size, slot labels, menu-bar and center icons.
 - **Starter sets** — one-click presets for browser navigation, writing, IDE/AI coding, and app launching.
-- **Tool-friendly JSON config** — IDEs and AI agents can reconfigure the wheel by writing JSON to `~/Library/Application Support/Quickwheel/`. See [docs/quickwheel-config.md](docs/quickwheel-config.md).
+- **Agent-ready** — a `quickwheel` command, an MCP server, and a watched inbox folder let Claude Code, Cursor, and scripts set up the wheel for you. Every outside change is validated, announced, and undoable. See [docs/quickwheel-config.md](docs/quickwheel-config.md).
 
 ## Usage
 
@@ -37,30 +37,47 @@ Quickwheel checks for updates with Sparkle and uses the GitHub release feed conf
 2. Grant Accessibility permission when prompted.
 3. Hold the configured modifier, left-click, drag toward a slot, and release.
 4. Press 1–9 with the modifier held — before clicking or while the wheel is open — to switch layers.
-5. Release inside the dead zone to cancel, or press Escape.
+5. Return to the center slowly and release to cancel, or press Escape.
 
-Customize everything from the menu-bar item under **Customize Wheel...**:
+Open **Customize Wheel...** from the menu-bar item:
 
-- Pick a layer with the segmented control, then click a direction slot to edit it.
-- Use **Add Step** in the Trigger Pattern section to make a slot cycle through multiple actions.
-- Drop an image onto the **Image** well (or click Choose...) to give an action a custom icon.
+- **Wheel** — pick a layer, click a slot on the wheel to edit it, and drag one slot onto another to swap them. Right-click a slot to copy or clear it; the layer menu loads starter sets and copies whole layers.
+- **Add Step** turns a slot into a trigger pattern that cycles through up to four actions.
+- Record shortcuts by pressing them, pick SF Symbols from the icon picker, or drop an app, file or image onto its field in the inspector.
+- **General** holds the trigger key, wheel size, dead zone and open at login. **Agents** connects Claude Code and other tools.
+
+Quick flicks fire too: flick toward a slot and release, even if the pointer springs back to the center.
 
 > **Note on layer digits:** the 1–9 keys are never swallowed when pressed before clicking, so app shortcuts like ⌘1 still reach the frontmost app. Digits pressed while the wheel is already open are consumed by Quickwheel.
 
-## Configuration for tools and AI agents
+## Let your agents set it up
 
-External tools can patch or replace the wheel by writing JSON to:
+Quickwheel is built to be configured by agents on your behalf. In **Settings › Agents**, install the **Agent skill**. After that, Claude Code, Codex or Cursor in any folder can handle "make a Safari shortcut for quickwheel". Changes are checked before they apply, and a notice under the menu-bar icon shows what changed, with **Undo**.
 
-```text
-~/Library/Application Support/Quickwheel/active.quickwheel.json
+The skill drives the `quickwheel` command, which you can also use yourself:
+
+```sh
+quickwheel add --app Safari                 # next free slot; shows the app's icon
+quickwheel add --shortcut cmd+shift+4 --title Screenshot
+quickwheel set 2 left --app Cursor          # a specific slot
+quickwheel name 2 Coding
+quickwheel list
+quickwheel undo
 ```
 
-then choosing **Configuration Folder > Reload active.quickwheel.json** from the menu. The format supports merge patches, full replacement, multi-layer setups, multi-step trigger patterns, and custom icons — see [docs/quickwheel-config.md](docs/quickwheel-config.md) and the bundled JSON schema.
+For MCP clients:
+
+```sh
+claude mcp add quickwheel -- /Applications/Quickwheel.app/Contents/Helpers/quickwheel mcp
+```
+
+Agents without skills, MCP or the command can drop JSON into `~/Library/Application Support/Quickwheel/inbox/` and read the answer from `outbox/`. The format, every command and the MCP tools are in [docs/quickwheel-config.md](docs/quickwheel-config.md).
 
 ## Development
 
 ```sh
 swift test            # unit tests
+swift run QuickwheelCLI help   # the quickwheel command
 xcodegen generate     # regenerate the Xcode project after editing project.yml
 open Quickwheel.xcodeproj
 ```

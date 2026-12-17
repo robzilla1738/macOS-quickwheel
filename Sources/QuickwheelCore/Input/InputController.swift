@@ -12,8 +12,10 @@ final class InputController {
     private var heldModifierKeyCodes = Set<Int64>()
     private var heldDigitKeyCode: Int64?
     private var activeLayerIndex = 0
-    private var menuCenter: CGPoint?
-    private var currentDirection: WheelDirection?
+    private var gesture: GestureTracker?
+    /// Screen frames captured at mouse-down so per-event coordinate
+    /// conversion during a gesture never re-queries (and re-allocates) them.
+    private var gestureScreenFrames: [CGRect] = []
 
     private static let layerDigitKeyCodes: [Int64: Int] = [
         Int64(kVK_ANSI_1): 1,
@@ -127,23 +129,24 @@ final class InputController {
 
         case .leftMouseDown:
             guard settingsStore.settings.isEnabled, triggerModifierIsDown else { return event }
-            beginGesture(at: MouseCoordinateConverter.appKitLocation(from: event))
+            gestureScreenFrames = NSScreen.screens.map(\.frame)
+            beginGesture(at: gestureLocation(of: event))
             return nil
 
         case .leftMouseDragged, .mouseMoved:
-            guard menuCenter != nil else { return event }
-            updateGesture(at: MouseCoordinateConverter.appKitLocation(from: event))
+            guard gesture != nil else { return event }
+            updateGesture(at: gestureLocation(of: event))
             return nil
 
         case .leftMouseUp:
-            guard menuCenter != nil else { return event }
-            completeGesture(at: MouseCoordinateConverter.appKitLocation(from: event))
+            guard gesture != nil else { return event }
+            completeGesture(at: gestureLocation(of: event))
             return nil
 
         case .keyDown:
             let keyCode = event.getIntegerValueField(.keyboardEventKeycode)
 
-            guard menuCenter != nil else {
+            guard gesture != nil else {
                 // Record (never swallow) layer digits held alongside the
                 // trigger modifier so the next click opens that layer.
                 if Self.layerDigitKeyCodes[keyCode] != nil, triggerModifierIsDown {
@@ -221,19 +224,22 @@ final class InputController {
         }
     }
 
+    private func gestureLocation(of event: CGEvent) -> CGPoint {
+        MouseCoordinateConverter.appKitPoint(fromQuartzPoint: event.location, screenFrames: gestureScreenFrames)
+    }
+
     private func beginGesture(at location: CGPoint) {
-        menuCenter = location
-        currentDirection = nil
+        gesture = GestureTracker(
+            center: location,
+            deadZoneRadius: CGFloat(settingsStore.settings.deadZoneRadius),
+            startTime: ProcessInfo.processInfo.systemUptime
+        )
         let heldDigit = heldDigitKeyCode.flatMap { Self.layerDigitKeyCodes[$0] }
         activeLayerIndex = Self.layerIndex(
             forHeldDigit: heldDigit,
             layerCount: settingsStore.settings.layers.count
         )
         overlayController.show(centeredAt: location, layerIndex: activeLayerIndex)
-        overlayController.updateGesture(
-            selection: nil,
-            dragVector: CGVector(dx: 0, dy: 0)
-        )
     }
 
     private func switchLayer(toDigit digit: Int) {
@@ -244,41 +250,43 @@ final class InputController {
         guard layerIndex != activeLayerIndex else { return }
         activeLayerIndex = layerIndex
         overlayController.setActiveLayer(layerIndex)
+        GestureHaptics.layerChanged()
     }
 
     private func updateGesture(at location: CGPoint) {
-        guard let center = menuCenter else { return }
-        let resolver = DirectionResolver(deadZoneRadius: CGFloat(settingsStore.settings.deadZoneRadius))
-        let direction = resolver.direction(from: center, to: location)
-        let dragVector = CGVector(
-            dx: location.x - center.x,
-            dy: location.y - center.y
-        )
+        guard var tracker = gesture else { return }
+        let selectionChanged = tracker.update(to: location)
+        gesture = tracker
 
-        currentDirection = direction
-        overlayController.updateGesture(selection: direction, dragVector: dragVector)
+        if selectionChanged, tracker.direction != nil {
+            GestureHaptics.selectionChanged()
+        }
+        overlayController.updateGesture(selection: tracker.direction, dragVector: tracker.dragVector)
     }
 
     private func completeGesture(at location: CGPoint) {
-        updateGesture(at: location)
-
-        let directionToRun = currentDirection
+        guard let tracker = gesture else { return }
+        let direction = tracker.releaseDirection(at: location, time: ProcessInfo.processInfo.systemUptime)
         let layerIndex = activeLayerIndex
-        resetGestureState()
+        gesture = nil
 
-        guard let direction = directionToRun else { return }
+        // The overlay animates out on its own; the action never waits for it.
+        overlayController.dismiss(firing: direction)
+        guard let direction else { return }
+
+        GestureHaptics.fired()
         let slot = settingsStore.settings.slot(layerIndex: layerIndex, direction: direction)
         let stepIndex = settingsStore.advanceCycle(forSlotID: slot.id, stepCount: slot.steps.count)
         actionRunner.run(slot.step(at: stepIndex))
     }
 
     private func cancelGesture() {
-        resetGestureState()
+        gesture = nil
+        overlayController.dismiss(firing: nil)
     }
 
     private func resetGestureState() {
-        menuCenter = nil
-        currentDirection = nil
+        gesture = nil
         overlayController.hide()
     }
 }

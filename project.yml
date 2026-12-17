@@ -18,6 +18,12 @@ targets:
     platform: macOS
     dependencies:
       - package: Sparkle
+      - target: QuickwheelCLI
+        embed: true
+        codeSign: true
+        copy:
+          destination: wrapper
+          subpath: Contents/Helpers
     sources:
       - path: Sources/Quickwheel
       - path: Sources/QuickwheelCore
@@ -33,8 +39,12 @@ targets:
         CFBundleInfoDictionaryVersion: "6.0"
         CFBundleName: Quickwheel
         CFBundlePackageType: APPL
-        CFBundleShortVersionString: 0.3.0
-        CFBundleVersion: "5"
+        CFBundleShortVersionString: 0.4.0
+        CFBundleVersion: "6"
+        CFBundleURLTypes:
+          - CFBundleURLName: com.robertcourson.quickwheel
+            CFBundleURLSchemes:
+              - quickwheel
         LSMinimumSystemVersion: "13.0"
         LSUIElement: true
         NSAppleEventsUsageDescription: Quickwheel runs AppleScript actions that you configure, which may control other apps.
@@ -48,11 +58,23 @@ targets:
         INFOPLIST_FILE: Resources/Info.plist
         GENERATE_INFOPLIST_FILE: NO
         CODE_SIGN_STYLE: Automatic
+  QuickwheelCLI:
+    type: tool
+    platform: macOS
+    sources:
+      - path: Sources/QuickwheelCLI
+    settings:
+      base:
+        PRODUCT_NAME: quickwheel
+        PRODUCT_BUNDLE_IDENTIFIER: com.robertcourson.quickwheel.cli
+        CODE_SIGN_STYLE: Automatic
+        SKIP_INSTALL: YES
 schemes:
   Quickwheel:
     build:
       targets:
         Quickwheel: all
+        QuickwheelCLI: all
     run:
       config: Debug
       executable: Quickwheel

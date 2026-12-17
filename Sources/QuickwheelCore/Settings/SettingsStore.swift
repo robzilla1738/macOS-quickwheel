@@ -300,6 +300,37 @@ struct QuickwheelAction: Codable, Equatable, Identifiable {
             shortcutModifiers = parsedShortcut.modifiers
         }
     }
+
+    /// Compact encoding: only the fields this kind uses, and none that are
+    /// empty, so saved and exported configs say exactly what the action does.
+    /// Decoding fills every omitted field with its default.
+    func encode(to encoder: Encoder) throws {
+        var container = encoder.container(keyedBy: CodingKeys.self)
+        try container.encode(id, forKey: .id)
+        try container.encode(kind, forKey: .kind)
+
+        // App actions always show the app's icon, so a symbol would be dead data.
+        let symbol = kind == .launchApp ? "" : iconName
+        var fields: [(String, CodingKeys)] = [(title, .title), (symbol, .iconName), (iconImagePath, .iconImagePath)]
+        switch kind {
+        case .none: break
+        case .openURL: fields.append((urlString, .urlString))
+        case .openFile, .revealInFinder: fields.append((filePath, .filePath))
+        case .launchApp: fields.append((bundleIdentifier, .bundleIdentifier))
+        case .shellCommand: fields.append((shellCommand, .shellCommand))
+        case .appleScript: fields.append((appleScript, .appleScript))
+        case .pasteText: fields.append((text, .text))
+        case .keyboardShortcut: fields.append((shortcutKey, .shortcutKey))
+        }
+        for (value, key) in fields where !value.isEmpty {
+            try container.encode(value, forKey: key)
+        }
+
+        if kind == .keyboardShortcut {
+            try container.encode(shortcutKeyCode, forKey: .shortcutKeyCode)
+            try container.encode(shortcutModifiers, forKey: .shortcutModifiers)
+        }
+    }
 }
 
 struct QuickwheelSlot: Codable, Equatable, Identifiable {
