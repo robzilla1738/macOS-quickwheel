@@ -29,7 +29,7 @@ Quickwheel checks for updates with Sparkle and uses the GitHub release feed conf
 - **Custom activation modifier** — left/right/either Command, Option, Control, or Shift.
 - **Configurable feel** — dead-zone radius, wheel size, slot labels, menu-bar and center icons.
 - **Starter sets** — one-click presets for browser navigation, writing, IDE/AI coding, and app launching.
-- **Tool-friendly JSON config** — IDEs and AI agents can reconfigure the wheel by writing JSON to `~/Library/Application Support/Quickwheel/`. See [docs/quickwheel-config.md](docs/quickwheel-config.md).
+- **Agent-ready** — a `quickwheel` command, an MCP server, and a watched inbox folder let Claude Code, Cursor, and scripts set up the wheel for you. Every outside change is validated, announced, and undoable. See [docs/quickwheel-config.md](docs/quickwheel-config.md).
 
 ## Usage
 
@@ -47,20 +47,31 @@ Customize everything from the menu-bar item under **Customize Wheel...**:
 
 > **Note on layer digits:** the 1–9 keys are never swallowed when pressed before clicking, so app shortcuts like ⌘1 still reach the frontmost app. Digits pressed while the wheel is already open are consumed by Quickwheel.
 
-## Configuration for tools and AI agents
+## Let your agents set it up
 
-External tools can patch or replace the wheel by writing JSON to:
+Quickwheel is built to be configured by agents on your behalf. Changes are checked before they apply, and a notice under the menu-bar icon shows what changed, with **Undo**.
 
-```text
-~/Library/Application Support/Quickwheel/active.quickwheel.json
+```sh
+quickwheel set 2 up --shortcut cmd+shift+p --title "Command Palette"
+quickwheel set 2 left --app Cursor
+quickwheel name 2 Coding
+quickwheel list
+quickwheel undo
 ```
 
-then choosing **Configuration Folder > Reload active.quickwheel.json** from the menu. The format supports merge patches, full replacement, multi-layer setups, multi-step trigger patterns, and custom icons — see [docs/quickwheel-config.md](docs/quickwheel-config.md) and the bundled JSON schema.
+Add the MCP server to Claude Code:
+
+```sh
+claude mcp add quickwheel -- /Applications/Quickwheel.app/Contents/Helpers/quickwheel mcp
+```
+
+**Settings › Agents** installs the command on your PATH and copies setup snippets for other clients. Agents without either can drop JSON into `~/Library/Application Support/Quickwheel/inbox/` and read the answer from `outbox/`; `active.quickwheel.json` always holds the live configuration. The format, every command, and the MCP tools are in [docs/quickwheel-config.md](docs/quickwheel-config.md).
 
 ## Development
 
 ```sh
 swift test            # unit tests
+swift run QuickwheelCLI help   # the quickwheel command
 xcodegen generate     # regenerate the Xcode project after editing project.yml
 open Quickwheel.xcodeproj
 ```
