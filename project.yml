@@ -39,8 +39,8 @@ targets:
         CFBundleInfoDictionaryVersion: "6.0"
         CFBundleName: Quickwheel
         CFBundlePackageType: APPL
-        CFBundleShortVersionString: 0.3.0
-        CFBundleVersion: "5"
+        CFBundleShortVersionString: 0.4.0
+        CFBundleVersion: "6"
         CFBundleURLTypes:
           - CFBundleURLName: com.robertcourson.quickwheel
             CFBundleURLSchemes:
