@@ -39,8 +39,8 @@ targets:
         CFBundleInfoDictionaryVersion: "6.0"
         CFBundleName: Quickwheel
         CFBundlePackageType: APPL
-        CFBundleShortVersionString: 0.4.0
-        CFBundleVersion: "6"
+        CFBundleShortVersionString: 0.4.1
+        CFBundleVersion: "7"
         CFBundleURLTypes:
           - CFBundleURLName: com.robertcourson.quickwheel
             CFBundleURLSchemes:
@@ -51,7 +51,7 @@ targets:
         NSHighResolutionCapable: true
         SUEnableAutomaticChecks: true
         SUFeedURL: https://raw.githubusercontent.com/robzilla1738/macOS-quickwheel/main/appcast.xml
-        SUPublicEDKey: 3LBPx8Uv5L5ptqRqdCWovmUIPLxcDEPnivy8cOpIlH8=
+        SUPublicEDKey: fKVKycUUhNyuSzwO3AHXcoOMVumboGJTjTdf5bIwcW4=
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: com.robertcourson.quickwheel

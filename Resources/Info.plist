@@ -19,7 +19,7 @@
 	<key>CFBundlePackageType</key>
 	<string>APPL</string>
 	<key>CFBundleShortVersionString</key>
-	<string>0.4.0</string>
+	<string>0.4.1</string>
 	<key>CFBundleURLTypes</key>
 	<array>
 		<dict>
@@ -32,7 +32,7 @@
 		</dict>
 	</array>
 	<key>CFBundleVersion</key>
-	<string>6</string>
+	<string>7</string>
 	<key>LSMinimumSystemVersion</key>
 	<string>13.0</string>
 	<key>LSUIElement</key>
@@ -46,6 +46,6 @@
 	<key>SUFeedURL</key>
 	<string>https://raw.githubusercontent.com/robzilla1738/macOS-quickwheel/main/appcast.xml</string>
 	<key>SUPublicEDKey</key>
-	<string>3LBPx8Uv5L5ptqRqdCWovmUIPLxcDEPnivy8cOpIlH8=</string>
+	<string>fKVKycUUhNyuSzwO3AHXcoOMVumboGJTjTdf5bIwcW4=</string>
 </dict>
 </plist>

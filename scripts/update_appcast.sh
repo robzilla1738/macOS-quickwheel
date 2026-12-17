@@ -5,6 +5,8 @@ ROOT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 ZIP_PATH="${1:-}"
 TAG_NAME="${2:-}"
 REPO_SLUG="${REPO_SLUG:-robzilla1738/macOS-quickwheel}"
+# Keychain account holding Quickwheel's Sparkle EdDSA key (backed up in 1Password).
+SPARKLE_ACCOUNT="${SPARKLE_ACCOUNT:-com.robertcourson.quickwheel}"
 
 if [[ -z "$ZIP_PATH" || -z "$TAG_NAME" ]]; then
   echo "usage: scripts/update_appcast.sh <path-to-zip> <git-tag>" >&2
@@ -35,6 +37,7 @@ cp "$ZIP_PATH" "$WORK_DIR/"
 DOWNLOAD_URL_PREFIX="${APPCAST_DOWNLOAD_URL_PREFIX:-https://github.com/$REPO_SLUG/releases/download/$TAG_NAME/}"
 
 "$GENERATE_APPCAST" \
+  --account "$SPARKLE_ACCOUNT" \
   --download-url-prefix "$DOWNLOAD_URL_PREFIX" \
   --link "https://github.com/$REPO_SLUG/releases" \
   -o "$WORK_DIR/appcast.xml" \

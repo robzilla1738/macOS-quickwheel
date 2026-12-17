@@ -42,7 +42,7 @@ scripts/release.sh   # build, Developer ID sign (hardened runtime), notarize, st
 
 `scripts/release.sh` expects a `Developer ID Application` identity in the keychain and notarytool credentials stored under the `notarytool` keychain profile (override with `SIGNING_IDENTITY` / `NOTARY_PROFILE`). It produces `build/Quickwheel-<version>.zip` ready for upload.
 
-The release script also regenerates `appcast.xml` for Sparkle using the local EdDSA signing key in Keychain. Upload the generated zip to the matching GitHub tag, commit the updated `appcast.xml`, and push `main` so installed apps can see the release feed.
+The release script also regenerates `appcast.xml` for Sparkle with the EdDSA key in the Keychain account `com.robertcourson.quickwheel` (override with `SPARKLE_ACCOUNT`). The key is backed up in 1Password as "Quickwheel Sparkle EdDSA private key"; on a new Mac, import it with `generate_keys --account com.robertcourson.quickwheel -f <exported-key-file>`. Never generate a replacement: the key was rotated once in 0.4.1 (relying on Sparkle's Developer ID rotation rule), and every installed copy trusts the current public key. Upload the generated zip to the matching GitHub tag, commit the updated `appcast.xml`, and push `main` so installed apps can see the release feed.
 
 Before tagging a release, bump `CFBundleShortVersionString`/`CFBundleVersion` in both `project.yml` and `Resources/Info.plist` (xcodegen regenerates the plist from `project.yml`).
 
