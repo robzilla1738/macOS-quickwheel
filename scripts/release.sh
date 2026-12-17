@@ -34,6 +34,9 @@ VERSION="$(/usr/libexec/PlistBuddy -c 'Print CFBundleShortVersionString' "$APP_D
 ZIP_PATH="$ROOT_DIR/build/Quickwheel-$VERSION.zip"
 
 echo "==> Signing with: $SIGNING_IDENTITY"
+codesign --force --options runtime --timestamp \
+  --sign "$SIGNING_IDENTITY" \
+  "$APP_DIR/Contents/Helpers/quickwheel"
 codesign --force --deep --options runtime --timestamp \
   --entitlements "$ENTITLEMENTS" \
   --sign "$SIGNING_IDENTITY" \

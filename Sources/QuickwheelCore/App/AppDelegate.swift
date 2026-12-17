@@ -5,6 +5,17 @@ import UniformTypeIdentifiers
 
 public final class AppDelegate: NSObject, NSApplicationDelegate {
     private let settingsStore = SettingsStore()
+    private lazy var history = SettingsHistory(fileURL: QuickwheelConfigurationFiles.historyURL)
+    private lazy var configurationService = ConfigurationService(
+        settingsStore: settingsStore,
+        history: history,
+        actionRunner: actionRunner
+    )
+    private lazy var agentBridge = AgentBridge(service: configurationService)
+    private lazy var changeToast = ChangeToastController { [weak self] in
+        guard let button = self?.statusItem?.button, let window = button.window else { return nil }
+        return window.convertToScreen(button.convert(button.bounds, to: nil))
+    }
     private lazy var updaterController = SPUStandardUpdaterController(
         startingUpdater: true,
         updaterDelegate: nil,
@@ -21,7 +32,7 @@ public final class AppDelegate: NSObject, NSApplicationDelegate {
 
     private var inputController: InputController?
     private var statusItem: NSStatusItem?
-    private var settingsCancellable: AnyCancellable?
+    private var cancellables = Set<AnyCancellable>()
 
     public override init() {
         super.init()
@@ -29,16 +40,57 @@ public final class AppDelegate: NSObject, NSApplicationDelegate {
 
     public func applicationDidFinishLaunching(_ notification: Notification) {
         NSApp.setActivationPolicy(.accessory)
-        ensureConfigurationFolder()
         _ = updaterController
         configureStatusItem()
-        settingsCancellable = settingsStore.$settings
+        settingsStore.$settings
             .receive(on: DispatchQueue.main)
             .sink { [weak self] _ in
                 self?.rebuildStatusMenu()
                 self?.updateStatusItemIcon()
             }
+            .store(in: &cancellables)
+        history.$entries
+            .dropFirst()
+            .receive(on: DispatchQueue.main)
+            .sink { [weak self] _ in self?.rebuildStatusMenu() }
+            .store(in: &cancellables)
+        configurationService.externalChanges
+            .receive(on: DispatchQueue.main)
+            .sink { [weak self] change in
+                self?.changeToast.show(change) { self?.configurationService.undo() }
+            }
+            .store(in: &cancellables)
+        configurationService.statusProvider = { [weak self] in
+            (AccessibilityPermission.isTrusted(prompt: false), self?.inputController?.isRunning == true)
+        }
+        agentBridge.start()
         checkAccessibilityAndStartInput(prompt: true)
+    }
+
+    public func application(_ application: NSApplication, open urls: [URL]) {
+        urls.forEach(handleURL)
+    }
+
+    /// `quickwheel://run?layer=2&direction=up`, `quickwheel://settings`, `quickwheel://undo`.
+    private func handleURL(_ url: URL) {
+        guard url.scheme?.lowercased() == "quickwheel" else { return }
+        let items = URLComponents(url: url, resolvingAgainstBaseURL: false)?.queryItems ?? []
+        func value(_ name: String) -> String? { items.first { $0.name == name }?.value }
+
+        switch url.host?.lowercased() {
+        case "run":
+            guard
+                let layer = Int(value("layer") ?? "1"),
+                let direction = WheelDirection(rawValue: (value("direction") ?? "").lowercased())
+            else { return }
+            _ = configurationService.run(layerNumber: layer, direction: direction)
+        case "undo":
+            configurationService.undo()
+        case "settings", "preferences", nil:
+            openPreferences(nil)
+        default:
+            break
+        }
     }
 
     public func applicationWillTerminate(_ notification: Notification) {
@@ -74,9 +126,7 @@ public final class AppDelegate: NSObject, NSApplicationDelegate {
 
         guard let direction = WheelDirection(rawValue: rawDirection) else { return }
 
-        let slot = settingsStore.settings.slot(layerIndex: layerIndex, direction: direction)
-        let stepIndex = settingsStore.advanceCycle(forSlotID: slot.id, stepCount: slot.steps.count)
-        actionRunner.run(slot.step(at: stepIndex))
+        configurationService.runSlot(settingsStore.settings.slot(layerIndex: layerIndex, direction: direction))
     }
 
     @objc private func loadPresetFromMenu(_ sender: NSMenuItem) {
@@ -87,16 +137,16 @@ public final class AppDelegate: NSObject, NSApplicationDelegate {
             return
         }
 
-        settingsStore.update { settings in
-            guard !settings.layers.isEmpty else { return }
-            let presetLayer = preset.settings.layers.first ?? WheelLayer()
-            for direction in WheelDirection.allCases {
-                settings.layers[0].setSlot(
-                    presetLayer.slot(for: direction).withRegeneratedIDs(),
-                    for: direction
-                )
-            }
+        var settings = settingsStore.settings
+        let presetLayer = preset.settings.layers.first ?? WheelLayer()
+        for direction in WheelDirection.allCases {
+            settings.layers[0].setSlot(presetLayer.slot(for: direction).withRegeneratedIDs(), for: direction)
         }
+        configurationService.replace(with: settings, source: preset.name)
+    }
+
+    @objc private func undoLastChange(_ sender: Any?) {
+        configurationService.undo()
     }
 
     @objc private func importConfiguration(_ sender: Any?) {
@@ -114,12 +164,13 @@ public final class AppDelegate: NSObject, NSApplicationDelegate {
         }
 
         do {
-            let data = try Data(contentsOf: url)
-            let settings = try QuickwheelConfigurationCodec.decodeSettings(
-                from: data,
-                currentSettings: settingsStore.settings
-            )
-            settingsStore.replaceSettings(settings)
+            let response = configurationService.apply(try Data(contentsOf: url), source: url.lastPathComponent)
+            if !response.ok {
+                showAlert(
+                    title: "Could Not Load Configuration",
+                    message: response.errors.map(\.description).joined(separator: "\n")
+                )
+            }
         } catch {
             showAlert(
                 title: "Could Not Load Configuration",
@@ -130,37 +181,11 @@ public final class AppDelegate: NSObject, NSApplicationDelegate {
 
     @objc private func openConfigurationFolder(_ sender: Any?) {
         do {
-            try QuickwheelConfigurationFiles.ensureDirectory(currentSettings: settingsStore.settings)
+            try QuickwheelConfigurationFiles.ensureDirectory()
             NSWorkspace.shared.open(QuickwheelConfigurationFiles.directoryURL)
         } catch {
             showAlert(
                 title: "Could Not Open Configuration Folder",
-                message: error.localizedDescription
-            )
-        }
-    }
-
-    @objc private func reloadActiveConfiguration(_ sender: Any?) {
-        do {
-            let settings = try QuickwheelConfigurationFiles.readActiveConfiguration(
-                currentSettings: settingsStore.settings
-            )
-            settingsStore.replaceSettings(settings)
-        } catch {
-            showAlert(
-                title: "Could Not Reload Active Configuration",
-                message: error.localizedDescription
-            )
-        }
-    }
-
-    @objc private func saveActiveConfiguration(_ sender: Any?) {
-        do {
-            try QuickwheelConfigurationFiles.writeActiveConfiguration(settings: settingsStore.settings)
-            NSWorkspace.shared.activateFileViewerSelecting([QuickwheelConfigurationFiles.activeConfigurationURL])
-        } catch {
-            showAlert(
-                title: "Could Not Save Active Configuration",
                 message: error.localizedDescription
             )
         }
@@ -326,7 +351,17 @@ public final class AppDelegate: NSObject, NSApplicationDelegate {
 
         menu.addItem(.separator())
 
-        let configFolderMenu = NSMenu()
+        if let latest = history.latest {
+            let undoItem = NSMenuItem(
+                title: "Undo Change from \(latest.source)",
+                action: #selector(undoLastChange(_:)),
+                keyEquivalent: ""
+            )
+            undoItem.target = self
+            undoItem.image = statusImage(named: "arrow.uturn.backward", accessibilityDescription: "Undo")
+            undoItem.toolTip = latest.changes.joined(separator: "\n")
+            menu.addItem(undoItem)
+        }
 
         let openConfigFolderItem = NSMenuItem(
             title: "Open Configuration Folder",
@@ -335,29 +370,7 @@ public final class AppDelegate: NSObject, NSApplicationDelegate {
         )
         openConfigFolderItem.target = self
         openConfigFolderItem.image = statusImage(named: "folder", accessibilityDescription: "Open Configuration Folder")
-        configFolderMenu.addItem(openConfigFolderItem)
-
-        let reloadActiveItem = NSMenuItem(
-            title: "Reload active.quickwheel.json",
-            action: #selector(reloadActiveConfiguration(_:)),
-            keyEquivalent: ""
-        )
-        reloadActiveItem.target = self
-        reloadActiveItem.image = statusImage(named: "arrow.clockwise", accessibilityDescription: "Reload")
-        configFolderMenu.addItem(reloadActiveItem)
-
-        let saveActiveItem = NSMenuItem(
-            title: "Save Current as active.quickwheel.json",
-            action: #selector(saveActiveConfiguration(_:)),
-            keyEquivalent: ""
-        )
-        saveActiveItem.target = self
-        saveActiveItem.image = statusImage(named: "square.and.arrow.down.on.square", accessibilityDescription: "Save Active")
-        configFolderMenu.addItem(saveActiveItem)
-
-        let configFolderItem = NSMenuItem(title: "Configuration Folder", action: nil, keyEquivalent: "")
-        configFolderItem.submenu = configFolderMenu
-        menu.addItem(configFolderItem)
+        menu.addItem(openConfigFolderItem)
 
         let importItem = NSMenuItem(
             title: "Load Configuration...",
@@ -453,14 +466,6 @@ public final class AppDelegate: NSObject, NSApplicationDelegate {
 
         if inputController?.start() != true {
             onboardingController.showEventTapUnavailable()
-        }
-    }
-
-    private func ensureConfigurationFolder() {
-        do {
-            try QuickwheelConfigurationFiles.ensureDirectory(currentSettings: settingsStore.settings)
-        } catch {
-            NSLog("Quickwheel configuration folder setup failed: \(error.localizedDescription)")
         }
     }
 

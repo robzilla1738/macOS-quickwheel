@@ -300,6 +300,36 @@ struct QuickwheelAction: Codable, Equatable, Identifiable {
             shortcutModifiers = parsedShortcut.modifiers
         }
     }
+
+    /// Compact encoding: empty fields are omitted and key-code fields are only
+    /// written for shortcut actions, so exported configs stay readable for
+    /// people and agents. Decoding fills every omitted field with its default.
+    func encode(to encoder: Encoder) throws {
+        var container = encoder.container(keyedBy: CodingKeys.self)
+        try container.encode(id, forKey: .id)
+        try container.encode(kind, forKey: .kind)
+
+        let optionalFields: [(String, CodingKeys)] = [
+            (title, .title),
+            (iconName, .iconName),
+            (iconImagePath, .iconImagePath),
+            (urlString, .urlString),
+            (filePath, .filePath),
+            (bundleIdentifier, .bundleIdentifier),
+            (shellCommand, .shellCommand),
+            (appleScript, .appleScript),
+            (text, .text),
+            (shortcutKey, .shortcutKey)
+        ]
+        for (value, key) in optionalFields where !value.isEmpty {
+            try container.encode(value, forKey: key)
+        }
+
+        if kind == .keyboardShortcut {
+            try container.encode(shortcutKeyCode, forKey: .shortcutKeyCode)
+            try container.encode(shortcutModifiers, forKey: .shortcutModifiers)
+        }
+    }
 }
 
 struct QuickwheelSlot: Codable, Equatable, Identifiable {

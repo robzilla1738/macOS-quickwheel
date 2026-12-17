@@ -1,375 +1,400 @@
 import Foundation
 
-enum QuickwheelConfigurationImportMode: String, Codable {
+enum QuickwheelConfigurationImportMode: String, Codable, CaseIterable {
     case replace
     case merge
 }
 
-struct QuickwheelSlotOverrides: Codable, Equatable {
-    var up: QuickwheelSlot?
-    var down: QuickwheelSlot?
-    var left: QuickwheelSlot?
-    var right: QuickwheelSlot?
+/// One slot entry in a merge patch: a slot to write, or `null` to clear it.
+enum SlotPatch: Equatable {
+    case set(QuickwheelSlot)
+    case clear
+}
 
-    var isEmpty: Bool {
-        up == nil && down == nil && left == nil && right == nil
-    }
+/// Changes for one layer. In merge mode only the given name and slots change;
+/// in replace mode the patch describes the whole layer.
+struct LayerPatch: Equatable {
+    var name: String?
+    var slots: [WheelDirection: SlotPatch] = [:]
 
-    func apply(to settings: inout QuickwheelSettings) {
-        guard !settings.layers.isEmpty else { return }
-
-        if let up {
-            settings.layers[0].up = up
+    func apply(to layer: inout WheelLayer, replacing: Bool) {
+        if replacing {
+            let id = layer.id
+            layer = WheelLayer()
+            layer.id = id
         }
 
-        if let down {
-            settings.layers[0].down = down
+        if let name {
+            layer.name = name
         }
 
-        if let left {
-            settings.layers[0].left = left
-        }
-
-        if let right {
-            settings.layers[0].right = right
+        for (direction, patch) in slots {
+            switch patch {
+            case .set(let slot):
+                layer.setSlot(slot, for: direction)
+            case .clear:
+                layer.setSlot(QuickwheelSlot(), for: direction)
+            }
         }
     }
 }
 
-struct QuickwheelConfigurationDocument: Codable, Equatable {
-    static let currentSchemaVersion = 2
+/// Global settings in a merge patch. Every field is optional so a patch only
+/// changes what it names.
+struct SettingsPatch: Equatable {
+    var isEnabled: Bool?
+    var triggerModifier: TriggerModifier?
+    var menuBarSymbolName: String?
+    var centerSymbolName: String?
+    var deadZoneRadius: Double?
+    var overlaySize: Double?
+    var showOverlayLabels: Bool?
+
+    func apply(to settings: inout QuickwheelSettings) {
+        if let isEnabled { settings.isEnabled = isEnabled }
+        if let triggerModifier { settings.triggerModifier = triggerModifier }
+        if let menuBarSymbolName { settings.menuBarSymbolName = menuBarSymbolName }
+        if let centerSymbolName { settings.centerSymbolName = centerSymbolName }
+        if let deadZoneRadius { settings.deadZoneRadius = deadZoneRadius }
+        if let overlaySize { settings.overlaySize = overlaySize }
+        if let showOverlayLabels { settings.showOverlayLabels = showOverlayLabels }
+    }
+}
+
+/// A Quickwheel configuration document as written by people, tools and agents.
+///
+/// - `mode: "replace"` with `settings` replaces the whole configuration.
+/// - `mode: "merge"` (the default) changes only what the document names:
+///   global keys in `settings`, slots in `slots` (Layer 1), and layers in
+///   `layers` (an array by position, objects with a `layer` number, or an
+///   object keyed `"1"`–`"9"`). A slot set to `null` is cleared.
+struct QuickwheelConfigurationDocument: Equatable {
+    static let currentSchemaVersion = 3
 
     var schemaVersion = currentSchemaVersion
-    var name = "Quickwheel Configuration"
-    var mode = QuickwheelConfigurationImportMode.replace
-    var settings: QuickwheelSettings?
-    var slots: QuickwheelSlotOverrides?
-    var layers: [WheelLayer]?
+    var name: String?
+    var source: String?
+    var mode = QuickwheelConfigurationImportMode.merge
+    /// Full settings, used as the base in replace mode.
+    var replacementSettings: QuickwheelSettings?
+    /// Global settings changes, used in merge mode.
+    var settingsPatch = SettingsPatch()
+    /// Layer changes keyed by zero-based layer index.
+    var layerPatches: [Int: LayerPatch] = [:]
 
-    private enum CodingKeys: String, CodingKey {
-        case schemaVersion
-        case name
-        case mode
-        case settings
-        case slots
-        case layers
+    func resolvedSettings(currentSettings: QuickwheelSettings) -> QuickwheelSettings {
+        var resolved: QuickwheelSettings
+        switch mode {
+        case .replace:
+            resolved = replacementSettings ?? QuickwheelSettings(layers: [])
+        case .merge:
+            resolved = currentSettings
+            settingsPatch.apply(to: &resolved)
+        }
+
+        resolved.clampEditableValues()
+        for (index, patch) in layerPatches where resolved.layers.indices.contains(index) {
+            patch.apply(to: &resolved.layers[index], replacing: mode == .replace)
+        }
+        resolved.clampEditableValues()
+        return resolved
     }
+}
 
-    init(
-        schemaVersion: Int = currentSchemaVersion,
-        name: String = "Quickwheel Configuration",
-        mode: QuickwheelConfigurationImportMode = .replace,
-        settings: QuickwheelSettings? = nil,
-        slots: QuickwheelSlotOverrides? = nil,
-        layers: [WheelLayer]? = nil
-    ) {
-        self.schemaVersion = schemaVersion
-        self.name = name
-        self.mode = mode
-        self.settings = settings
-        self.slots = slots
-        self.layers = layers
+extension QuickwheelConfigurationDocument: Decodable {
+    private enum CodingKeys: String, CodingKey {
+        case schemaVersion, name, source, mode, settings, slots, layers
     }
 
     init(from decoder: Decoder) throws {
         let container = try decoder.container(keyedBy: CodingKeys.self)
         schemaVersion = try container.decodeIfPresent(Int.self, forKey: .schemaVersion) ?? Self.currentSchemaVersion
-        name = try container.decodeIfPresent(String.self, forKey: .name) ?? "Quickwheel Configuration"
+        name = try container.decodeIfPresent(String.self, forKey: .name)
+        source = try container.decodeIfPresent(String.self, forKey: .source)
         mode = try container.decodeIfPresent(QuickwheelConfigurationImportMode.self, forKey: .mode) ?? .merge
-        settings = try container.decodeIfPresent(QuickwheelSettings.self, forKey: .settings)
-        slots = try container.decodeIfPresent(QuickwheelSlotOverrides.self, forKey: .slots)
-        layers = try container.decodeIfPresent([WheelLayer].self, forKey: .layers)
-    }
 
-    func resolvedSettings(currentSettings: QuickwheelSettings) -> QuickwheelSettings {
-        var resolvedSettings: QuickwheelSettings
-
-        switch mode {
-        case .replace:
-            resolvedSettings = settings ?? .defaults
-        case .merge:
-            resolvedSettings = currentSettings
-            if let settings {
-                resolvedSettings.isEnabled = settings.isEnabled
-                resolvedSettings.triggerModifier = settings.triggerModifier
-                resolvedSettings.menuBarSymbolName = settings.menuBarSymbolName
-                resolvedSettings.centerSymbolName = settings.centerSymbolName
-                resolvedSettings.deadZoneRadius = settings.deadZoneRadius
-                resolvedSettings.overlaySize = settings.overlaySize
-                resolvedSettings.showOverlayLabels = settings.showOverlayLabels
+        if container.contains(.settings) {
+            if mode == .replace {
+                replacementSettings = try container.decode(QuickwheelSettings.self, forKey: .settings)
+            } else {
+                let settingsDecoder = try container.superDecoder(forKey: .settings)
+                settingsPatch = try Self.decodeSettingsPatch(from: settingsDecoder)
+                try mergeLayerPatches(Self.decodeEmbeddedLayers(from: settingsDecoder))
             }
         }
 
-        if let layers, !layers.isEmpty {
-            resolvedSettings.layers = layers
+        if container.contains(.layers) {
+            try mergeLayerPatches(Self.decodeLayers(from: container.superDecoder(forKey: .layers)))
         }
 
-        slots?.apply(to: &resolvedSettings)
-        resolvedSettings.clampEditableValues()
-        return resolvedSettings
+        if container.contains(.slots) {
+            let slotsPatch = try Self.decodeLayerPatch(from: container.superDecoder(forKey: .slots))
+            try mergeLayerPatches([0: slotsPatch])
+        }
+    }
+
+    private mutating func mergeLayerPatches(_ patches: [Int: LayerPatch]) throws {
+        for (index, patch) in patches {
+            var merged = layerPatches[index] ?? LayerPatch()
+            if let name = patch.name { merged.name = name }
+            merged.slots.merge(patch.slots) { _, new in new }
+            layerPatches[index] = merged
+        }
+    }
+
+    private static func decodeSettingsPatch(from decoder: Decoder) throws -> SettingsPatch {
+        let container = try decoder.container(keyedBy: DynamicCodingKey.self)
+        func value<T: Decodable>(_ key: String) throws -> T? {
+            try container.decodeIfPresent(T.self, forKey: DynamicCodingKey(key))
+        }
+        return SettingsPatch(
+            isEnabled: try value("isEnabled"),
+            triggerModifier: try value("triggerModifier"),
+            menuBarSymbolName: try value("menuBarSymbolName"),
+            centerSymbolName: try value("centerSymbolName"),
+            deadZoneRadius: try value("deadZoneRadius"),
+            overlaySize: try value("overlaySize"),
+            showOverlayLabels: try value("showOverlayLabels")
+        )
+    }
+
+    /// Layers nested in `settings` (and legacy flat up/down/left/right, which
+    /// map to Layer 1).
+    private static func decodeEmbeddedLayers(from decoder: Decoder) throws -> [Int: LayerPatch] {
+        let container = try decoder.container(keyedBy: DynamicCodingKey.self)
+        var patches: [Int: LayerPatch] = [:]
+        if container.contains(DynamicCodingKey("layers")) {
+            patches = try decodeLayers(from: container.superDecoder(forKey: DynamicCodingKey("layers")))
+        }
+
+        let legacy = try decodeSlots(from: container)
+        if !legacy.isEmpty {
+            var first = patches[0] ?? LayerPatch()
+            first.slots.merge(legacy) { _, new in new }
+            patches[0] = first
+        }
+        return patches
+    }
+
+    private static func decodeLayers(from decoder: Decoder) throws -> [Int: LayerPatch] {
+        var patches: [Int: LayerPatch] = [:]
+
+        if var array = try? decoder.unkeyedContainer() {
+            var position = 0
+            while !array.isAtEnd {
+                let layerDecoder = try array.superDecoder()
+                let keyed = try layerDecoder.container(keyedBy: DynamicCodingKey.self)
+                let number = try keyed.decodeIfPresent(Int.self, forKey: DynamicCodingKey("layer")) ?? position + 1
+                patches[try layerIndex(number, codingPath: layerDecoder.codingPath)] = try decodeLayerPatch(from: layerDecoder)
+                position += 1
+            }
+            return patches
+        }
+
+        let keyed = try decoder.container(keyedBy: DynamicCodingKey.self)
+        for key in keyed.allKeys {
+            guard let number = Int(key.stringValue) else {
+                throw DecodingError.dataCorruptedError(
+                    forKey: key,
+                    in: keyed,
+                    debugDescription: "Layer keys must be numbers 1–\(QuickwheelSettings.layerCount)."
+                )
+            }
+            let layerDecoder = try keyed.superDecoder(forKey: key)
+            patches[try layerIndex(number, codingPath: layerDecoder.codingPath)] = try decodeLayerPatch(from: layerDecoder)
+        }
+        return patches
+    }
+
+    private static func layerIndex(_ number: Int, codingPath: [CodingKey]) throws -> Int {
+        guard (1...QuickwheelSettings.layerCount).contains(number) else {
+            throw DecodingError.dataCorrupted(DecodingError.Context(
+                codingPath: codingPath,
+                debugDescription: "Layer \(number) does not exist; use 1–\(QuickwheelSettings.layerCount)."
+            ))
+        }
+        return number - 1
+    }
+
+    private static func decodeLayerPatch(from decoder: Decoder) throws -> LayerPatch {
+        let container = try decoder.container(keyedBy: DynamicCodingKey.self)
+        return LayerPatch(
+            name: try container.decodeIfPresent(String.self, forKey: DynamicCodingKey("name")),
+            slots: try decodeSlots(from: container)
+        )
+    }
+
+    private static func decodeSlots(
+        from container: KeyedDecodingContainer<DynamicCodingKey>
+    ) throws -> [WheelDirection: SlotPatch] {
+        var slots: [WheelDirection: SlotPatch] = [:]
+        for direction in WheelDirection.allCases {
+            let key = DynamicCodingKey(direction.rawValue)
+            guard container.contains(key) else { continue }
+            slots[direction] = try container.decodeNil(forKey: key)
+                ? .clear
+                : .set(container.decode(QuickwheelSlot.self, forKey: key))
+        }
+        return slots
     }
 }
 
-enum QuickwheelConfigurationCodec {
-    static func decodeSettings(from data: Data, currentSettings: QuickwheelSettings) throws -> QuickwheelSettings {
-        if shouldDecodeAsDocument(data),
-           let document = try? JSONDecoder().decode(QuickwheelConfigurationDocument.self, from: data) {
-            return document.resolvedSettings(currentSettings: currentSettings)
-        }
+struct DynamicCodingKey: CodingKey {
+    let stringValue: String
+    let intValue: Int?
 
-        var settings = try JSONDecoder().decode(QuickwheelSettings.self, from: data)
-        settings.clampEditableValues()
-        return settings
+    init(_ string: String) {
+        stringValue = string
+        intValue = nil
+    }
+
+    init?(stringValue: String) {
+        self.init(stringValue)
+    }
+
+    init?(intValue: Int) {
+        stringValue = String(intValue)
+        self.intValue = intValue
+    }
+}
+
+/// The canonical full-configuration document Quickwheel writes for export and
+/// for the live `active.quickwheel.json` mirror.
+private struct EncodedConfigurationDocument: Encodable {
+    let schemaVersion = QuickwheelConfigurationDocument.currentSchemaVersion
+    let name: String
+    let mode = QuickwheelConfigurationImportMode.replace
+    let settings: QuickwheelSettings
+}
+
+enum QuickwheelConfigurationCodec {
+    static func decodeDocument(from data: Data) throws -> QuickwheelConfigurationDocument {
+        do {
+            if isBareSettings(data) {
+                var settings = try JSONDecoder().decode(QuickwheelSettings.self, from: data)
+                settings.clampEditableValues()
+                return QuickwheelConfigurationDocument(mode: .replace, replacementSettings: settings)
+            }
+            return try JSONDecoder().decode(QuickwheelConfigurationDocument.self, from: data)
+        } catch let error as DecodingError {
+            throw ConfigurationDecodingError(error)
+        }
+    }
+
+    static func decodeSettings(from data: Data, currentSettings: QuickwheelSettings) throws -> QuickwheelSettings {
+        try decodeDocument(from: data).resolvedSettings(currentSettings: currentSettings)
     }
 
     static func encodeDocument(settings: QuickwheelSettings, name: String = "Quickwheel Configuration") throws -> Data {
-        let document = QuickwheelConfigurationDocument(
-            name: name,
-            mode: .replace,
-            settings: settings
-        )
-
         let encoder = JSONEncoder()
-        encoder.outputFormatting = [.prettyPrinted, .sortedKeys]
-        return try encoder.encode(document)
+        encoder.outputFormatting = [.prettyPrinted, .sortedKeys, .withoutEscapingSlashes]
+        return try encoder.encode(EncodedConfigurationDocument(name: name, settings: settings))
     }
 
-    private static func shouldDecodeAsDocument(_ data: Data) -> Bool {
-        guard
-            let object = try? JSONSerialization.jsonObject(with: data),
-            let dictionary = object as? [String: Any]
-        else {
+    /// Older exports were a bare settings object with no document keys.
+    private static func isBareSettings(_ data: Data) -> Bool {
+        guard let dictionary = (try? JSONSerialization.jsonObject(with: data)) as? [String: Any] else {
             return false
         }
+        let documentKeys: Set = ["schemaVersion", "mode", "settings", "slots", "name", "source"]
+        let settingsKeys: Set = ["isEnabled", "triggerModifier", "deadZoneRadius", "overlaySize", "up", "down", "left", "right"]
+        let keys = Set(dictionary.keys)
+        return keys.isDisjoint(with: documentKeys) && !keys.isDisjoint(with: settingsKeys)
+    }
+}
 
-        return dictionary.keys.contains("schemaVersion")
-            || dictionary.keys.contains("mode")
-            || dictionary.keys.contains("settings")
-            || dictionary.keys.contains("slots")
+/// A decoding failure rewritten as `path: problem` so people and agents can
+/// see exactly which field to fix.
+struct ConfigurationDecodingError: LocalizedError, Equatable {
+    let path: String
+    let message: String
+
+    init(path: String, message: String) {
+        self.path = path
+        self.message = message
+    }
+
+    init(_ error: DecodingError) {
+        switch error {
+        case .typeMismatch(let type, let context):
+            self.init(path: context.codingPath.configurationPath, message: "expected \(Self.describe(type))")
+        case .valueNotFound(let type, let context):
+            self.init(path: context.codingPath.configurationPath, message: "missing \(Self.describe(type))")
+        case .keyNotFound(let key, let context):
+            self.init(path: (context.codingPath + [key]).configurationPath, message: "required key is missing")
+        case .dataCorrupted(let context):
+            let message = context.codingPath.isEmpty && context.underlyingError != nil
+                ? "not valid JSON"
+                : context.debugDescription
+            self.init(path: context.codingPath.configurationPath, message: message)
+        @unknown default:
+            self.init(path: "", message: error.localizedDescription)
+        }
+    }
+
+    var errorDescription: String? {
+        path.isEmpty ? message : "\(path): \(message)"
+    }
+
+    private static func describe(_ type: Any.Type) -> String {
+        switch type {
+        case is String.Type: "a string"
+        case is Bool.Type: "true or false"
+        case is Int.Type: "a whole number"
+        case is Double.Type: "a number"
+        default: "a \(type)".replacingOccurrences(of: "Swift.", with: "")
+        }
+    }
+}
+
+extension Array where Element == CodingKey {
+    /// `layers[1].up.steps[0].kind` style path, skipping decoder plumbing keys.
+    var configurationPath: String {
+        reduce(into: "") { path, key in
+            if let index = key.intValue {
+                path += "[\(index)]"
+            } else if key.stringValue != "super" {
+                path += path.isEmpty ? key.stringValue : ".\(key.stringValue)"
+            }
+        }
     }
 }
 
 enum QuickwheelConfigurationFiles {
     static var directoryURL: URL {
+        if let override = ProcessInfo.processInfo.environment["QUICKWHEEL_CONFIG_DIR"], !override.isEmpty {
+            return URL(fileURLWithPath: (override as NSString).expandingTildeInPath, isDirectory: true)
+        }
         let baseURL = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
         return baseURL.appendingPathComponent("Quickwheel", isDirectory: true)
     }
 
-    static var activeConfigurationURL: URL {
-        directoryURL.appendingPathComponent("active.quickwheel.json")
-    }
+    static var activeConfigurationURL: URL { directoryURL.appendingPathComponent("active.quickwheel.json") }
+    static var inboxURL: URL { directoryURL.appendingPathComponent("inbox", isDirectory: true) }
+    static var outboxURL: URL { directoryURL.appendingPathComponent("outbox", isDirectory: true) }
+    static var historyURL: URL { directoryURL.appendingPathComponent("history.json") }
+    static var agentGuideURL: URL { directoryURL.appendingPathComponent("AGENTS.md") }
+    static var readmeURL: URL { directoryURL.appendingPathComponent("README.md") }
+    static var schemaURL: URL { directoryURL.appendingPathComponent("quickwheel-config.schema.json") }
 
-    static var readmeURL: URL {
-        directoryURL.appendingPathComponent("README.md")
-    }
-
-    static var schemaURL: URL {
-        directoryURL.appendingPathComponent("quickwheel-config.schema.json")
-    }
-
-    static func ensureDirectory(currentSettings: QuickwheelSettings) throws {
-        try FileManager.default.createDirectory(
-            at: directoryURL,
-            withIntermediateDirectories: true
-        )
-
-        if !FileManager.default.fileExists(atPath: activeConfigurationURL.path) {
-            let data = try QuickwheelConfigurationCodec.encodeDocument(
-                settings: currentSettings,
-                name: "Active Quickwheel Configuration"
-            )
-            try data.write(to: activeConfigurationURL, options: [.atomic])
+    /// Creates the folder layout and refreshes the guide and schema so they
+    /// always match the running version.
+    static func ensureDirectory() throws {
+        let fileManager = FileManager.default
+        for url in [directoryURL, inboxURL, outboxURL] {
+            try fileManager.createDirectory(at: url, withIntermediateDirectories: true)
         }
 
-        if !FileManager.default.fileExists(atPath: readmeURL.path) {
-            try configurationReadme.write(to: readmeURL, atomically: true, encoding: .utf8)
-        }
-
-        if !FileManager.default.fileExists(atPath: schemaURL.path) {
-            try configurationSchema.write(to: schemaURL, atomically: true, encoding: .utf8)
+        try writeIfChanged(AgentGuide.markdown, to: agentGuideURL)
+        try writeIfChanged(AgentGuide.schema, to: schemaURL)
+        if fileManager.fileExists(atPath: readmeURL.path) {
+            try fileManager.removeItem(at: readmeURL)
         }
     }
 
-    static func writeActiveConfiguration(settings: QuickwheelSettings) throws {
-        try ensureDirectory(currentSettings: settings)
-        let data = try QuickwheelConfigurationCodec.encodeDocument(
-            settings: settings,
-            name: "Active Quickwheel Configuration"
-        )
-        try data.write(to: activeConfigurationURL, options: [.atomic])
+    private static func writeIfChanged(_ contents: String, to url: URL) throws {
+        let data = Data(contents.utf8)
+        guard (try? Data(contentsOf: url)) != data else { return }
+        try data.write(to: url, options: [.atomic])
     }
-
-    static func readActiveConfiguration(currentSettings: QuickwheelSettings) throws -> QuickwheelSettings {
-        let data = try Data(contentsOf: activeConfigurationURL)
-        return try QuickwheelConfigurationCodec.decodeSettings(
-            from: data,
-            currentSettings: currentSettings
-        )
-    }
-
-    private static let configurationReadme = """
-    # Quickwheel Configuration Folder
-
-    Tools can update Quickwheel by writing JSON to `active.quickwheel.json`, then choosing Reload Active Configuration from the Quickwheel menu.
-
-    For shortcut actions, prefer the readable `shortcutKey` field:
-
-    ```json
-    {
-      "schemaVersion": 2,
-      "mode": "merge",
-      "slots": {
-        "up": {
-          "title": "Command Palette",
-          "iconName": "command",
-          "kind": "keyboardShortcut",
-          "shortcutKey": "cmd+shift+p"
-        }
-      }
-    }
-    ```
-
-    Supported action kinds: `none`, `openURL`, `openFile`, `revealInFinder`, `launchApp`, `shellCommand`, `appleScript`, `pasteText`, `keyboardShortcut`.
-
-    ## Layers
-
-    Quickwheel has nine wheel layers. Modifier+click opens Layer 1; holding 1 through 9 with the modifier opens that layer. `slots` entries apply to Layer 1. To configure every layer, provide a top-level `layers` array of layer objects, each with `name` and `up`/`down`/`left`/`right` slots.
-
-    ## Trigger patterns (multi-step slots)
-
-    A slot can be a single action object, or `{ "steps": [action, action, ...] }` with up to four steps. Each trigger runs the next step and wraps around; the cycle position survives restarts.
-
-    ```json
-    {
-      "schemaVersion": 2,
-      "mode": "merge",
-      "slots": {
-        "up": {
-          "steps": [
-            { "title": "Start Recording", "kind": "openURL", "urlString": "spokenly://toggle" },
-            { "title": "Stop Recording", "kind": "openURL", "urlString": "spokenly://toggle" }
-          ]
-        }
-      }
-    }
-    ```
-
-    ## Icons
-
-    Leave `iconName` blank for app/file actions when Quickwheel should show the target app, file, or folder icon automatically. Set `iconImagePath` to use a custom image: relative paths (for example `Icons/my-icon.png`) resolve against this configuration folder; absolute and `~/` paths also work. A custom image overrides `iconName`.
-
-    To change the activation gesture in a full `settings` object, set `triggerModifier` to one of: `leftCommand`, `rightCommand`, `eitherCommand`, `leftOption`, `rightOption`, `eitherOption`, `leftControl`, `rightControl`, `eitherControl`, `leftShift`, `rightShift`, `eitherShift`.
-    """
-
-    private static let configurationSchema = """
-    {
-      "$schema": "https://json-schema.org/draft/2020-12/schema",
-      "title": "Quickwheel Configuration",
-      "type": "object",
-      "properties": {
-        "schemaVersion": { "type": "integer", "enum": [1, 2] },
-        "name": { "type": "string" },
-        "mode": { "type": "string", "enum": ["replace", "merge"] },
-        "settings": { "$ref": "#/$defs/settings" },
-        "slots": { "$ref": "#/$defs/slots" },
-        "layers": {
-          "type": "array",
-          "items": { "$ref": "#/$defs/layer" },
-          "maxItems": 9
-        }
-      },
-      "$defs": {
-        "slots": {
-          "type": "object",
-          "properties": {
-            "up": { "$ref": "#/$defs/slot" },
-            "down": { "$ref": "#/$defs/slot" },
-            "left": { "$ref": "#/$defs/slot" },
-            "right": { "$ref": "#/$defs/slot" }
-          },
-          "additionalProperties": false
-        },
-        "layer": {
-          "type": "object",
-          "properties": {
-            "id": { "type": "string" },
-            "name": { "type": "string" },
-            "up": { "$ref": "#/$defs/slot" },
-            "down": { "$ref": "#/$defs/slot" },
-            "left": { "$ref": "#/$defs/slot" },
-            "right": { "$ref": "#/$defs/slot" }
-          },
-          "additionalProperties": false
-        },
-        "slot": {
-          "oneOf": [
-            { "$ref": "#/$defs/action" },
-            {
-              "type": "object",
-              "properties": {
-                "id": { "type": "string" },
-                "steps": {
-                  "type": "array",
-                  "items": { "$ref": "#/$defs/action" },
-                  "minItems": 1,
-                  "maxItems": 4
-                }
-              },
-              "required": ["steps"],
-              "additionalProperties": false
-            }
-          ]
-        },
-        "settings": {
-          "type": "object",
-          "properties": {
-            "isEnabled": { "type": "boolean" },
-            "triggerModifier": {
-              "type": "string",
-              "enum": ["leftCommand", "rightCommand", "eitherCommand", "leftOption", "rightOption", "eitherOption", "leftControl", "rightControl", "eitherControl", "leftShift", "rightShift", "eitherShift"]
-            },
-            "menuBarSymbolName": { "type": "string" },
-            "centerSymbolName": { "type": "string" },
-            "deadZoneRadius": { "type": "number", "minimum": 12, "maximum": 120 },
-            "overlaySize": { "type": "number", "minimum": 144, "maximum": 260 },
-            "showOverlayLabels": { "type": "boolean", "default": false },
-            "layers": {
-              "type": "array",
-              "items": { "$ref": "#/$defs/layer" },
-              "maxItems": 9
-            },
-            "up": { "$ref": "#/$defs/action" },
-            "down": { "$ref": "#/$defs/action" },
-            "left": { "$ref": "#/$defs/action" },
-            "right": { "$ref": "#/$defs/action" }
-          },
-          "additionalProperties": false
-        },
-        "action": {
-          "type": "object",
-          "properties": {
-            "id": { "type": "string" },
-            "title": { "type": "string" },
-            "iconName": { "type": "string" },
-            "iconImagePath": { "type": "string", "description": "Custom icon image. Relative paths resolve against the Quickwheel configuration folder." },
-            "kind": {
-              "type": "string",
-              "enum": ["none", "openURL", "openFile", "revealInFinder", "launchApp", "shellCommand", "appleScript", "pasteText", "keyboardShortcut"]
-            },
-            "urlString": { "type": "string" },
-            "filePath": { "type": "string" },
-            "bundleIdentifier": { "type": "string" },
-            "shellCommand": { "type": "string" },
-            "appleScript": { "type": "string" },
-            "text": { "type": "string" },
-            "shortcutKey": { "type": "string" },
-            "shortcutKeyCode": { "type": "integer" },
-            "shortcutModifiers": { "type": "integer" }
-          },
-          "required": ["kind"],
-          "additionalProperties": false
-        }
-      }
-    }
-    """
 }

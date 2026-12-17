@@ -1,41 +1,47 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://github.com/robzilla1738/macOS-quickwheel/blob/main/docs/quickwheel-config.schema.json",
   "title": "Quickwheel Configuration",
   "type": "object",
   "properties": {
-    "schemaVersion": { "type": "integer", "enum": [1, 2] },
+    "$schema": { "type": "string" },
+    "schemaVersion": { "type": "integer", "enum": [1, 2, 3] },
     "name": { "type": "string" },
-    "mode": { "type": "string", "enum": ["replace", "merge"] },
+    "source": { "type": "string", "description": "Who is making the change; shown to the person with an Undo button." },
+    "mode": { "type": "string", "enum": ["merge", "replace"], "default": "merge" },
     "settings": { "$ref": "#/$defs/settings" },
-    "slots": { "$ref": "#/$defs/slots" },
-    "layers": {
-      "type": "array",
-      "items": { "$ref": "#/$defs/layer" },
-      "maxItems": 9
-    }
+    "slots": { "$ref": "#/$defs/layer", "description": "Shorthand for Layer 1." },
+    "layers": { "$ref": "#/$defs/layers" }
   },
+  "additionalProperties": false,
   "$defs": {
-    "slots": {
-      "type": "object",
-      "properties": {
-        "up": { "$ref": "#/$defs/slot" },
-        "down": { "$ref": "#/$defs/slot" },
-        "left": { "$ref": "#/$defs/slot" },
-        "right": { "$ref": "#/$defs/slot" }
-      },
-      "additionalProperties": false
+    "direction": { "type": "string", "enum": ["up", "down", "left", "right"] },
+    "layers": {
+      "oneOf": [
+        { "type": "array", "items": { "$ref": "#/$defs/layer" }, "maxItems": 9 },
+        {
+          "type": "object",
+          "propertyNames": { "pattern": "^[1-9]$" },
+          "additionalProperties": { "$ref": "#/$defs/layer" }
+        }
+      ]
     },
     "layer": {
       "type": "object",
       "properties": {
         "id": { "type": "string" },
+        "layer": { "type": "integer", "minimum": 1, "maximum": 9, "description": "Target layer when the layer is in an array." },
         "name": { "type": "string" },
-        "up": { "$ref": "#/$defs/slot" },
-        "down": { "$ref": "#/$defs/slot" },
-        "left": { "$ref": "#/$defs/slot" },
-        "right": { "$ref": "#/$defs/slot" }
+        "up": { "$ref": "#/$defs/slotOrNull" },
+        "down": { "$ref": "#/$defs/slotOrNull" },
+        "left": { "$ref": "#/$defs/slotOrNull" },
+        "right": { "$ref": "#/$defs/slotOrNull" }
       },
       "additionalProperties": false
+    },
+    "slotOrNull": {
+      "oneOf": [{ "type": "null" }, { "$ref": "#/$defs/slot" }],
+      "description": "null clears the slot in merge mode."
     },
     "slot": {
       "oneOf": [
@@ -44,12 +50,7 @@
           "type": "object",
           "properties": {
             "id": { "type": "string" },
-            "steps": {
-              "type": "array",
-              "items": { "$ref": "#/$defs/action" },
-              "minItems": 1,
-              "maxItems": 4
-            }
+            "steps": { "type": "array", "items": { "$ref": "#/$defs/action" }, "minItems": 1, "maxItems": 4 }
           },
           "required": ["steps"],
           "additionalProperties": false
@@ -68,16 +69,12 @@
         "centerSymbolName": { "type": "string" },
         "deadZoneRadius": { "type": "number", "minimum": 12, "maximum": 120 },
         "overlaySize": { "type": "number", "minimum": 144, "maximum": 260 },
-        "showOverlayLabels": { "type": "boolean", "default": false },
-        "layers": {
-          "type": "array",
-          "items": { "$ref": "#/$defs/layer" },
-          "maxItems": 9
-        },
-        "up": { "$ref": "#/$defs/action" },
-        "down": { "$ref": "#/$defs/action" },
-        "left": { "$ref": "#/$defs/action" },
-        "right": { "$ref": "#/$defs/action" }
+        "showOverlayLabels": { "type": "boolean" },
+        "layers": { "$ref": "#/$defs/layers" },
+        "up": { "$ref": "#/$defs/slotOrNull" },
+        "down": { "$ref": "#/$defs/slotOrNull" },
+        "left": { "$ref": "#/$defs/slotOrNull" },
+        "right": { "$ref": "#/$defs/slotOrNull" }
       },
       "additionalProperties": false
     },
@@ -86,7 +83,7 @@
       "properties": {
         "id": { "type": "string" },
         "title": { "type": "string" },
-        "iconName": { "type": "string" },
+        "iconName": { "type": "string", "description": "SF Symbol name. Empty uses the app or file icon when there is one." },
         "iconImagePath": { "type": "string", "description": "Custom icon image. Relative paths resolve against the Quickwheel configuration folder." },
         "kind": {
           "type": "string",
@@ -98,9 +95,9 @@
         "shellCommand": { "type": "string" },
         "appleScript": { "type": "string" },
         "text": { "type": "string" },
-        "shortcutKey": { "type": "string" },
+        "shortcutKey": { "type": "string", "examples": ["cmd+shift+p", "ctrl+space", "keyCode:123"] },
         "shortcutKeyCode": { "type": "integer" },
-        "shortcutModifiers": { "type": "integer" }
+        "shortcutModifiers": { "type": "integer", "description": "Bit set: 1 command, 2 shift, 4 option, 8 control." }
       },
       "required": ["kind"],
       "additionalProperties": false

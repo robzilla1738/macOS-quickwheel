@@ -15,6 +15,8 @@ rm -rf "$APP_DIR"
 mkdir -p "$MACOS_DIR" "$RESOURCES_DIR" "$FRAMEWORKS_DIR"
 
 cp "$ROOT_DIR/.build/$CONFIGURATION/Quickwheel" "$MACOS_DIR/Quickwheel"
+mkdir -p "$CONTENTS_DIR/Helpers"
+cp "$ROOT_DIR/.build/$CONFIGURATION/QuickwheelCLI" "$CONTENTS_DIR/Helpers/quickwheel"
 cp "$ROOT_DIR/Resources/Info.plist" "$CONTENTS_DIR/Info.plist"
 find "$ROOT_DIR/Resources" -maxdepth 1 -type f ! -name "Info.plist" -exec cp {} "$RESOURCES_DIR/" \;
 
@@ -27,7 +29,7 @@ fi
 cp -R "$SPARKLE_FRAMEWORK" "$FRAMEWORKS_DIR/"
 install_name_tool -add_rpath "@executable_path/../Frameworks" "$MACOS_DIR/Quickwheel" 2>/dev/null || true
 
-chmod +x "$MACOS_DIR/Quickwheel"
+chmod +x "$MACOS_DIR/Quickwheel" "$CONTENTS_DIR/Helpers/quickwheel"
 
 if command -v codesign >/dev/null 2>&1; then
   codesign --force --deep --sign - "$APP_DIR" >/dev/null
