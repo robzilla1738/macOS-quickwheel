@@ -1,340 +1,534 @@
 import AppKit
 import SwiftUI
 
-final class RadialOverlayModel: ObservableObject {
-    @Published var selectedDirection: WheelDirection?
-    @Published var dragVector = CGVector(dx: 0, dy: 0)
-    @Published var settings = QuickwheelSettings.defaults
-    @Published var activeLayerIndex = 0
-    @Published var cycleIndices: [WheelDirection: Int] = [:]
+enum OverlayPhase: Equatable {
+    /// Ordered out; the view rests in its pre-open state so the next open animates.
+    case hidden
+    case open
+    case fired(WheelDirection)
+    case cancelled
 
-    var overlaySize: NSSize {
-        let canvasSize = RadialOverlayLayout.canvasSize(for: settings.overlaySize)
-        return NSSize(width: canvasSize, height: canvasSize)
-    }
-
-    func slot(for direction: WheelDirection) -> QuickwheelSlot {
-        settings.slot(layerIndex: settings.clampedLayerIndex(activeLayerIndex), direction: direction)
-    }
-
-    /// The step that will fire next for this direction, honoring the slot's cycle position.
-    func previewAction(for direction: WheelDirection) -> QuickwheelAction {
-        let slot = slot(for: direction)
-        return slot.step(at: cycleIndices[direction] ?? 0)
-    }
-
-    func stepBadge(for direction: WheelDirection) -> String? {
-        let slot = slot(for: direction)
-        guard slot.steps.count > 1 else { return nil }
-        return "\((cycleIndices[direction] ?? 0) + 1)/\(slot.steps.count)"
+    var firedDirection: WheelDirection? {
+        if case .fired(let direction) = self { direction } else { nil }
     }
 }
 
-enum RadialOverlayLayout {
-    static let edgePadding: CGFloat = 56
-    static let selectedScale: CGFloat = 1.05
-    static let selectedSlotDelta: CGFloat = 4
-    static let slotFrameWidth: CGFloat = 82
-    static let selectedLabelFrameHeight: CGFloat = 76
-    static let maxShadowRadius: CGFloat = 14
-    static let minimumSafeMargin: CGFloat = 12
+/// Everything a slot renders, resolved once per layer/settings change so
+/// pointer updates never touch icon lookup or the file system.
+struct OverlaySlotContent: Equatable {
+    var title: String
+    var symbolName: String
+    var image: NSImage?
+    var stepBadge: String?
 
-    static func canvasSize(for wheelSize: CGFloat) -> CGFloat {
-        wheelSize + edgePadding * 2
+    static let empty = OverlaySlotContent(title: "", symbolName: "circle.dashed", image: nil, stepBadge: nil)
+}
+
+struct OverlayAppearance: Equatable {
+    var wheelSize: CGFloat
+    var deadZoneRadius: CGFloat
+    var showsLabels: Bool
+    var centerSymbolName: String
+    var usesMultipleLayers: Bool
+    var layerCount: Int
+}
+
+final class RadialOverlayModel: ObservableObject {
+    @Published var phase = OverlayPhase.hidden
+    @Published var selectedDirection: WheelDirection?
+    @Published var activeLayerIndex = 0
+    @Published var layerName = ""
+    @Published var slots: [WheelDirection: OverlaySlotContent] = [:]
+    @Published var appearance: OverlayAppearance
+    /// False while a wheel opens so its first layer appears without a crossfade.
+    var animatesLayerChange = false
+
+    init(appearance: OverlayAppearance) {
+        self.appearance = appearance
     }
 
-    static func slotDiameter(for wheelSize: CGFloat) -> CGFloat {
+    var layout: RadialOverlayLayout {
+        RadialOverlayLayout(wheelSize: appearance.wheelSize)
+    }
+
+    var showsLayerIndicator: Bool {
+        activeLayerIndex > 0 || appearance.usesMultipleLayers
+    }
+}
+
+/// Pointer state lives apart from the main model so per-event drag updates
+/// only invalidate the joystick, not the slots.
+final class RadialOverlayPointer: ObservableObject {
+    @Published var dragVector = CGVector(dx: 0, dy: 0)
+}
+
+/// Overlay geometry. Every point the wheel can draw into (pulsed tiles,
+/// labels, the layer indicator, shadows) is accounted for here, and the canvas
+/// is sized from those extents so nothing clips.
+struct RadialOverlayLayout {
+    static let minimumSafeMargin: CGFloat = 12
+    static let selectedScale: CGFloat = 1.1
+    static let firedScale: CGFloat = 1.18
+    /// Gap between the puck at full travel and a selected tile.
+    static let puckGap: CGFloat = 6
+    static let labelGap: CGFloat = 6
+    static let labelHeight: CGFloat = 20
+    static let labelMaxWidth: CGFloat = 120
+    static let layerChipHeight: CGFloat = 20
+    static let layerDotsSpacing: CGFloat = 4
+    static let layerDotSize: CGFloat = 4
+    static let layerDotsPadding: CGFloat = 4
+    static let layerIndicatorGap: CGFloat = 8
+    static let shadowExtent: CGFloat = 14
+
+    let wheelSize: CGFloat
+
+    var slotDiameter: CGFloat {
         min(max(wheelSize * 0.25, 42), 54)
     }
 
-    static func joystickDiameter(for wheelSize: CGFloat) -> CGFloat {
+    var slotCornerRadius: CGFloat {
+        (slotDiameter * 0.28).rounded()
+    }
+
+    var puckDiameter: CGFloat {
         min(max(wheelSize * 0.26, 42), 54)
     }
 
-    static func slotOffset(
-        wheelSize: CGFloat,
-        selectedSlotDiameter: CGFloat,
-        joystickDiameter: CGFloat
-    ) -> CGFloat {
-        let proportionalOffset = wheelSize * 0.32
-        let gap = min(max(wheelSize * 0.07, 11), 18)
-        let nonOverlappingOffset = joystickDiameter / 2 + selectedSlotDiameter / 2 + gap
-        return max(proportionalOffset, nonOverlappingOffset)
+    var slotOffset: CGFloat {
+        let minimumTravel = max(wheelSize * 0.09, 12)
+        let clearance = puckDiameter / 2 + minimumTravel + Self.puckGap + slotDiameter * Self.selectedScale / 2
+        return max(wheelSize * 0.34, clearance)
     }
 
-    static func joystickTravelRadius(
-        wheelSize: CGFloat,
-        slotOffset: CGFloat,
-        selectedSlotDiameter: CGFloat,
-        joystickDiameter: CGFloat
-    ) -> CGFloat {
-        let proportionalTravel = wheelSize * 0.18
-        let collisionLimitedTravel = slotOffset - selectedSlotDiameter / 2 - joystickDiameter / 2 - 6
-        return max(min(proportionalTravel, collisionLimitedTravel), wheelSize * 0.1)
+    /// The farthest the puck center can travel while staying clear of a selected tile.
+    var travelRadius: CGFloat {
+        slotOffset - puckDiameter / 2 - Self.puckGap - slotDiameter * Self.selectedScale / 2
     }
 
-    static func edgeMargin(wheelSize: CGFloat, labelsVisible: Bool) -> CGFloat {
-        let slotDiameter = slotDiameter(for: wheelSize)
-        let selectedSlotDiameter = slotDiameter + selectedSlotDelta
-        let joystickDiameter = joystickDiameter(for: wheelSize)
-        let slotOffset = slotOffset(
-            wheelSize: wheelSize,
-            selectedSlotDiameter: selectedSlotDiameter,
-            joystickDiameter: joystickDiameter
-        )
-        let frameHeight = labelsVisible ? selectedLabelFrameHeight : selectedSlotDiameter
-        let frameHalfExtent = max(slotFrameWidth, frameHeight) * selectedScale / 2
-        let visualExtent = slotOffset + frameHalfExtent + maxShadowRadius
-        return canvasSize(for: wheelSize) / 2 - visualExtent
+    /// Distance from a slot's center to the near edge of its label, which
+    /// always sits on the slot's outward side and clears the pulsed tile.
+    var labelInset: CGFloat {
+        slotDiameter * Self.firedScale / 2 + Self.labelGap
+    }
+
+    /// Offset from a slot's center to its label's center (SwiftUI orientation).
+    func labelOffset(for direction: WheelDirection) -> CGSize {
+        let unit = direction.unitVector
+        let distance = direction.isHorizontal
+            ? labelInset + Self.labelMaxWidth / 2
+            : labelInset + Self.labelHeight / 2
+        return CGSize(width: unit.dx * distance, height: -unit.dy * distance)
+    }
+
+    static var layerIndicatorHeight: CGFloat {
+        layerChipHeight + layerDotsSpacing + layerDotSize + layerDotsPadding * 2
+    }
+
+    func layerIndicatorOffset(labelsVisible: Bool) -> CGFloat {
+        let labelReserve = labelsVisible ? Self.labelGap + Self.labelHeight : 0
+        return slotOffset + slotDiameter * Self.firedScale / 2 + labelReserve
+            + Self.layerIndicatorGap + Self.layerIndicatorHeight / 2
+    }
+
+    /// Farthest extent from the wheel center the content can reach.
+    func contentExtent(labelsVisible: Bool) -> CGFloat {
+        let tileExtent = slotOffset + slotDiameter * Self.firedScale / 2 + Self.shadowExtent
+        let indicatorExtent = layerIndicatorOffset(labelsVisible: labelsVisible) + Self.layerIndicatorHeight / 2
+        guard labelsVisible else { return max(tileExtent, indicatorExtent) }
+
+        let verticalLabelExtent = slotOffset + labelInset + Self.labelHeight
+        let horizontalLabelExtent = slotOffset + labelInset + Self.labelMaxWidth
+        return max(tileExtent, indicatorExtent, verticalLabelExtent, horizontalLabelExtent)
+    }
+
+    /// Square canvas sized for the worst case (labels and layer indicator visible).
+    var canvasSize: CGFloat {
+        2 * (contentExtent(labelsVisible: true) + Self.minimumSafeMargin).rounded(.up)
+    }
+
+    func edgeMargin(labelsVisible: Bool) -> CGFloat {
+        canvasSize / 2 - contentExtent(labelsVisible: labelsVisible)
+    }
+
+    func slotCenter(for direction: WheelDirection) -> CGSize {
+        let unit = direction.unitVector
+        return CGSize(width: unit.dx * slotOffset, height: -unit.dy * slotOffset)
+    }
+
+    /// Puck displacement (AppKit orientation) for a pointer drag. The puck
+    /// reaches 80% of its travel exactly at the dead-zone edge, where a slot
+    /// becomes selected, then rubber-bands asymptotically toward full travel.
+    static func puckDisplacement(for drag: CGVector, deadZoneRadius: CGFloat, travelRadius: CGFloat) -> CGVector {
+        let length = hypot(drag.dx, drag.dy)
+        guard length > 0, deadZoneRadius > 0 else { return CGVector(dx: 0, dy: 0) }
+
+        let knee: CGFloat = 0.8
+        let progress = length / deadZoneRadius
+        let eased = progress <= 1
+            ? progress * knee
+            : knee + (1 - knee) * (1 - exp(-(progress - 1) * knee / (1 - knee)))
+        let scale = travelRadius * eased / length
+        return CGVector(dx: drag.dx * scale, dy: drag.dy * scale)
+    }
+}
+
+private enum OverlayMotion {
+    static let open = Animation.spring(response: 0.2, dampingFraction: 0.86)
+    static let selection = Animation.spring(response: 0.18, dampingFraction: 0.78)
+    static let firePulse = Animation.spring(response: 0.16, dampingFraction: 0.62)
+    static let fireFade = Animation.easeOut(duration: 0.14).delay(0.06)
+    static let dim = Animation.easeOut(duration: 0.1)
+    static let cancel = Animation.easeOut(duration: 0.12)
+    static let puckReturn = Animation.spring(response: 0.22, dampingFraction: 0.8)
+    static let layerSwitch = Animation.easeOut(duration: 0.18)
+    static let reducedOpen = Animation.easeOut(duration: 0.12)
+
+    static func phase(_ phase: OverlayPhase, reduceMotion: Bool) -> Animation? {
+        switch phase {
+        case .hidden: nil
+        case .open: reduceMotion ? reducedOpen : open
+        case .fired: fireFade
+        case .cancelled: cancel
+        }
+    }
+}
+
+private enum SlotState: Equatable {
+    case idle
+    case selected
+    case fired
+    case dimmed
+
+    var isHighlighted: Bool {
+        self == .selected || self == .fired
     }
 }
 
 struct RadialOverlayView: View {
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.displayScale) private var displayScale
     @ObservedObject var model: RadialOverlayModel
+    let pointer: RadialOverlayPointer
 
     var body: some View {
+        let layout = model.layout
+        let hairline = 1 / max(displayScale, 1)
+
         ZStack {
-            joystickStem
+            ForEach(WheelDirection.allCases) { direction in
+                OverlaySlotView(
+                    direction: direction,
+                    content: model.slots[direction] ?? .empty,
+                    layout: layout,
+                    state: slotState(for: direction),
+                    showsLabel: model.appearance.showsLabels,
+                    layerIndex: model.activeLayerIndex,
+                    animatesLayerChange: model.animatesLayerChange,
+                    reduceMotion: reduceMotion,
+                    hairline: hairline
+                )
+                .offset(layout.slotCenter(for: direction))
+            }
 
-            directionSlot(.up)
-                .offset(y: -slotOffset)
-            directionSlot(.down)
-                .offset(y: slotOffset)
-            directionSlot(.left)
-                .offset(x: -slotOffset)
-            directionSlot(.right)
-                .offset(x: slotOffset)
+            if model.showsLayerIndicator {
+                OverlayLayerIndicator(
+                    layerIndex: model.activeLayerIndex,
+                    layerName: model.layerName,
+                    layerCount: model.appearance.layerCount,
+                    animatesLayerChange: model.animatesLayerChange,
+                    hairline: hairline
+                )
+                .opacity(model.phase.firedDirection == nil ? 1 : 0)
+                .animation(OverlayMotion.dim, value: model.phase)
+                .offset(y: layout.layerIndicatorOffset(labelsVisible: model.appearance.showsLabels))
+            }
 
-            joystickPuck
+            OverlayJoystick(
+                pointer: pointer,
+                layout: layout,
+                deadZoneRadius: model.appearance.deadZoneRadius,
+                centerSymbolName: model.appearance.centerSymbolName,
+                isSelected: model.selectedDirection != nil || model.phase.firedDirection != nil,
+                phase: model.phase,
+                hairline: hairline
+            )
         }
-        .frame(width: model.overlaySize.width, height: model.overlaySize.height)
+        .frame(width: layout.canvasSize, height: layout.canvasSize)
+        .scaleEffect(containerScale)
+        .opacity(model.phase == .open ? 1 : 0)
+        .animation(OverlayMotion.phase(model.phase, reduceMotion: reduceMotion), value: model.phase)
+        .environment(\.colorScheme, .dark)
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(accessibilityLabel)
     }
 
-    private var wheelSize: CGFloat {
-        model.settings.overlaySize
-    }
-
-    private var slotOffset: CGFloat {
-        RadialOverlayLayout.slotOffset(
-            wheelSize: wheelSize,
-            selectedSlotDiameter: selectedSlotDiameter,
-            joystickDiameter: joystickDiameter
-        )
-    }
-
-    private var slotDiameter: CGFloat {
-        RadialOverlayLayout.slotDiameter(for: wheelSize)
-    }
-
-    private var selectedSlotDiameter: CGFloat {
-        slotDiameter + RadialOverlayLayout.selectedSlotDelta
-    }
-
-    private var joystickDiameter: CGFloat {
-        RadialOverlayLayout.joystickDiameter(for: wheelSize)
-    }
-
-    private var joystickIconSize: CGFloat {
-        min(max(wheelSize * 0.11, 17), 22)
-    }
-
-    private var showsLayerIndicator: Bool {
-        model.activeLayerIndex > 0 || model.settings.usesMultipleLayers
-    }
-
-    private var joystickTravelRadius: CGFloat {
-        RadialOverlayLayout.joystickTravelRadius(
-            wheelSize: wheelSize,
-            slotOffset: slotOffset,
-            selectedSlotDiameter: selectedSlotDiameter,
-            joystickDiameter: joystickDiameter
-        )
-    }
-
-    @ViewBuilder
-    private var joystickStem: some View {
-        if dragLength > 1 {
-            let selected = model.selectedDirection != nil
-
-            Path { path in
-                path.move(to: centerPoint)
-                path.addLine(to: joystickPoint)
-            }
-            .stroke(
-                selected ? Color.accentColor.opacity(0.65) : Color.white.opacity(0.36),
-                style: StrokeStyle(lineWidth: selected ? 3 : 2, lineCap: .round)
-            )
-            .shadow(color: .black.opacity(0.2), radius: 5, y: 2)
-            .animation(reduceMotion ? nil : .easeOut(duration: 0.08), value: model.dragVector.dx)
-            .animation(reduceMotion ? nil : .easeOut(duration: 0.08), value: model.dragVector.dy)
+    private var containerScale: CGFloat {
+        guard !reduceMotion else { return 1 }
+        switch model.phase {
+        case .hidden: return 0.86
+        case .open, .fired: return 1
+        case .cancelled: return 0.94
         }
     }
 
-    private var joystickPuck: some View {
-        let selected = model.selectedDirection != nil
-
-        return ZStack {
-            Circle()
-                .fill(.ultraThinMaterial)
-
-            Circle()
-                .fill(selected ? Color.accentColor.opacity(0.58) : Color.black.opacity(0.18))
-
-            Circle()
-                .strokeBorder(
-                    selected ? Color.white.opacity(0.62) : Color.white.opacity(0.18),
-                    lineWidth: 1
-                )
-
-            Image(systemName: QuickwheelSymbol.validatedName(model.settings.centerSymbolName, fallback: "command"))
-                .font(.system(size: joystickIconSize, weight: .medium))
-                .foregroundStyle(.white.opacity(selected ? 0.96 : 0.78))
-
-            if showsLayerIndicator {
-                VStack {
-                    Spacer()
-                    Text("\(model.activeLayerIndex + 1)")
-                        .font(.system(size: 9, weight: .bold))
-                        .monospacedDigit()
-                        .foregroundStyle(.white.opacity(selected ? 0.96 : 0.82))
-                        .padding(.horizontal, 4.5)
-                        .padding(.vertical, 1)
-                        .background(Color.black.opacity(0.4), in: Capsule())
-                        .padding(.bottom, 5)
-                }
-            }
+    private func slotState(for direction: WheelDirection) -> SlotState {
+        if let fired = model.phase.firedDirection {
+            return fired == direction ? .fired : .dimmed
         }
-        .frame(width: joystickDiameter, height: joystickDiameter)
-        .shadow(color: .black.opacity(0.26), radius: 14, y: 8)
-        .offset(x: joystickOffset.dx, y: joystickOffset.dy)
-        .scaleEffect(selected ? 1.04 : 1)
-        .animation(reduceMotion ? nil : .easeOut(duration: 0.08), value: model.dragVector.dx)
-        .animation(reduceMotion ? nil : .easeOut(duration: 0.08), value: model.dragVector.dy)
-        .animation(reduceMotion ? nil : .easeOut(duration: 0.1), value: selected)
-    }
-
-    private var centerPoint: CGPoint {
-        CGPoint(x: model.overlaySize.width / 2, y: model.overlaySize.height / 2)
-    }
-
-    private var dragLength: CGFloat {
-        hypot(model.dragVector.dx, model.dragVector.dy)
-    }
-
-    private var joystickOffset: CGVector {
-        let dx = model.dragVector.dx
-        let dy = -model.dragVector.dy
-        let length = max(hypot(dx, dy), 1)
-        let radius = min(length, joystickTravelRadius)
-
-        return CGVector(
-            dx: dx / length * radius,
-            dy: dy / length * radius
-        )
-    }
-
-    private var joystickPoint: CGPoint {
-        CGPoint(
-            x: centerPoint.x + joystickOffset.dx,
-            y: centerPoint.y + joystickOffset.dy
-        )
-    }
-
-    private func directionSlot(_ direction: WheelDirection) -> some View {
-        let selected = model.selectedDirection == direction
-        let action = model.previewAction(for: direction)
-        let stepBadge = model.stepBadge(for: direction)
-        let diameter = selected ? selectedSlotDiameter : slotDiameter
-
-        return VStack(spacing: 5) {
-            ZStack {
-                RoundedRectangle(cornerRadius: 13, style: .continuous)
-                    .fill(.ultraThinMaterial)
-
-                RoundedRectangle(cornerRadius: 13, style: .continuous)
-                    .fill(selected ? Color.accentColor.opacity(0.72) : Color.black.opacity(0.14))
-
-                RoundedRectangle(cornerRadius: 13, style: .continuous)
-                    .strokeBorder(
-                        selected ? Color.white.opacity(0.58) : Color.white.opacity(0.14),
-                        lineWidth: 1
-                    )
-
-                QuickwheelActionIconView(
-                    action: action,
-                    direction: direction,
-                    isSelected: selected,
-                    size: diameter * 0.52
-                )
-            }
-            .frame(width: diameter, height: diameter)
-            .overlay(alignment: .bottomTrailing) {
-                if let stepBadge {
-                    Text(stepBadge)
-                        .font(.system(size: 8, weight: .semibold))
-                        .monospacedDigit()
-                        .foregroundStyle(.white.opacity(0.92))
-                        .padding(.horizontal, 4)
-                        .padding(.vertical, 1.5)
-                        .background(Color.black.opacity(0.55), in: Capsule())
-                        .offset(x: 4, y: 4)
-                }
-            }
-            .shadow(
-                color: selected ? Color.accentColor.opacity(0.34) : Color.black.opacity(0.18),
-                radius: selected ? 12 : 8,
-                y: selected ? 5 : 4
-            )
-
-            if model.settings.showOverlayLabels, selected {
-                Text(action.resolvedTitle(fallback: direction))
-                    .font(.system(size: 10, weight: .semibold))
-                    .lineLimit(1)
-                    .frame(width: 72)
-                    .foregroundStyle(.white.opacity(0.92))
-                    .shadow(color: .black.opacity(0.32), radius: 3, y: 1)
-            }
-        }
-        .frame(
-            width: RadialOverlayLayout.slotFrameWidth,
-            height: model.settings.showOverlayLabels ? RadialOverlayLayout.selectedLabelFrameHeight : selectedSlotDiameter
-        )
-        .scaleEffect(selected ? RadialOverlayLayout.selectedScale : 1)
-        .animation(reduceMotion ? nil : .easeOut(duration: 0.1), value: selected)
+        return model.selectedDirection == direction ? .selected : .idle
     }
 
     private var accessibilityLabel: String {
-        if let selectedDirection = model.selectedDirection {
-            return "Quickwheel, \(selectedDirection.displayName) selected"
+        guard let direction = model.selectedDirection else {
+            return "Quickwheel, no direction selected"
         }
-
-        return "Quickwheel, no direction selected"
+        let title = model.slots[direction]?.title ?? direction.displayName
+        return "Quickwheel, \(direction.displayName) selected: \(title)"
     }
 }
 
-private struct QuickwheelActionIconView: View {
-    let action: QuickwheelAction
+private struct OverlaySlotView: View {
     let direction: WheelDirection
-    let isSelected: Bool
+    let content: OverlaySlotContent
+    let layout: RadialOverlayLayout
+    let state: SlotState
+    let showsLabel: Bool
+    let layerIndex: Int
+    let animatesLayerChange: Bool
+    let reduceMotion: Bool
+    let hairline: CGFloat
+
+    var body: some View {
+        ZStack {
+            tile
+                .scaleEffect(tileScale)
+
+            if showsLabel, state.isHighlighted {
+                OverlayCaption(hairline: hairline, alignment: labelAlignment) {
+                    Text(content.title)
+                        .font(.system(size: 11, weight: .semibold))
+                        .foregroundStyle(.white.opacity(0.95))
+                }
+                .offset(layout.labelOffset(for: direction))
+                // Slides outward from the tile as it fades in.
+                .transition(.opacity.combined(with: .offset(labelEntryOffset)))
+            }
+        }
+        .opacity(state == .dimmed ? 0 : 1)
+        .animation(stateAnimation, value: state)
+    }
+
+    private var tile: some View {
+        let shape = RoundedRectangle(cornerRadius: layout.slotCornerRadius, style: .continuous)
+        let highlighted = state.isHighlighted
+
+        return ZStack {
+            shape.fill(.ultraThinMaterial)
+            shape.fill(highlighted ? Color.accentColor.opacity(state == .fired ? 0.92 : 0.78) : Color.black.opacity(0.24))
+            shape.strokeBorder(Color.white.opacity(highlighted ? 0.45 : 0.14), lineWidth: hairline)
+
+            OverlaySlotIcon(content: content, size: layout.slotDiameter * 0.46, highlighted: highlighted)
+                .id(layerIndex)
+                .transition(
+                    .asymmetric(
+                        insertion: .opacity.combined(with: .scale(scale: 0.8)),
+                        removal: .opacity.combined(with: .scale(scale: 1.1))
+                    )
+                )
+        }
+        .animation(animatesLayerChange ? OverlayMotion.layerSwitch : nil, value: layerIndex)
+        .frame(width: layout.slotDiameter, height: layout.slotDiameter)
+        .overlay(alignment: .bottomTrailing) {
+            if let badge = content.stepBadge {
+                Text(badge)
+                    .font(.system(size: 8.5, weight: .semibold, design: .rounded))
+                    .monospacedDigit()
+                    .foregroundStyle(.white.opacity(0.92))
+                    .padding(.horizontal, 4)
+                    .padding(.vertical, 1.5)
+                    .background(Color.black.opacity(0.62), in: Capsule())
+                    .overlay(Capsule().strokeBorder(Color.white.opacity(0.14), lineWidth: hairline))
+                    .offset(x: 4, y: 4)
+            }
+        }
+        .compositingGroup()
+        .shadow(color: .black.opacity(highlighted ? 0.34 : 0.26), radius: highlighted ? 10 : 7, y: highlighted ? 5 : 3)
+    }
+
+    private var tileScale: CGFloat {
+        switch state {
+        case .idle, .dimmed: 1
+        case .selected: RadialOverlayLayout.selectedScale
+        case .fired: reduceMotion ? RadialOverlayLayout.selectedScale : RadialOverlayLayout.firedScale
+        }
+    }
+
+    /// Side labels hug their tile; vertical labels center on it.
+    private var labelAlignment: Alignment {
+        switch direction {
+        case .left: .trailing
+        case .right: .leading
+        case .up, .down: .center
+        }
+    }
+
+    private var labelEntryOffset: CGSize {
+        let unit = direction.unitVector
+        return CGSize(width: -unit.dx * 4, height: unit.dy * 4)
+    }
+
+    private var stateAnimation: Animation {
+        switch state {
+        case .fired: OverlayMotion.firePulse
+        case .dimmed: OverlayMotion.dim
+        case .idle, .selected: OverlayMotion.selection
+        }
+    }
+}
+
+private struct OverlaySlotIcon: View {
+    let content: OverlaySlotContent
     let size: CGFloat
+    let highlighted: Bool
 
     var body: some View {
         Group {
-            if let image = QuickwheelActionIconResolver.image(for: action) {
+            if let image = content.image {
                 Image(nsImage: image)
                     .resizable()
                     .aspectRatio(contentMode: .fit)
-                    .clipShape(RoundedRectangle(cornerRadius: max(size * 0.18, 4), style: .continuous))
+                    .clipShape(RoundedRectangle(cornerRadius: max(size * 0.2, 4), style: .continuous))
             } else {
-                Image(systemName: QuickwheelActionIconResolver.symbolName(for: action, fallback: direction))
-                    .font(.system(size: size, weight: .semibold))
-                    .foregroundStyle(.white.opacity(isSelected ? 1 : 0.86))
+                Image(systemName: content.symbolName)
+                    .font(.system(size: size * 0.82, weight: .semibold))
+                    .foregroundStyle(.white.opacity(highlighted ? 1 : 0.86))
             }
         }
         .frame(width: size, height: size)
-        .scaleEffect(isSelected ? 1.04 : 1)
+    }
+}
+
+/// Small dark-glass capsule used for the selected label and the layer chip.
+private struct OverlayCaption<Content: View>: View {
+    let hairline: CGFloat
+    var alignment = Alignment.center
+    @ViewBuilder let content: Content
+
+    var body: some View {
+        content
+            .lineLimit(1)
+            .truncationMode(.tail)
+            .padding(.horizontal, 9)
+            .frame(height: RadialOverlayLayout.labelHeight)
+            .background(Capsule().fill(.ultraThinMaterial))
+            .background(Capsule().fill(Color.black.opacity(0.32)))
+            .overlay(Capsule().strokeBorder(Color.white.opacity(0.14), lineWidth: hairline))
+            .compositingGroup()
+            .shadow(color: .black.opacity(0.24), radius: 5, y: 2)
+            .frame(maxWidth: RadialOverlayLayout.labelMaxWidth, alignment: alignment)
+            .fixedSize(horizontal: false, vertical: true)
+    }
+}
+
+private struct OverlayLayerIndicator: View {
+    let layerIndex: Int
+    let layerName: String
+    let layerCount: Int
+    let animatesLayerChange: Bool
+    let hairline: CGFloat
+
+    var body: some View {
+        VStack(spacing: RadialOverlayLayout.layerDotsSpacing) {
+            OverlayCaption(hairline: hairline) {
+                HStack(spacing: 5) {
+                    if layerName.isEmpty {
+                        Text("Layer").font(.system(size: 11, weight: .semibold)).foregroundStyle(.white.opacity(0.8))
+                        number
+                    } else {
+                        number
+                        Text(layerName).font(.system(size: 11, weight: .semibold)).foregroundStyle(.white.opacity(0.92))
+                    }
+                }
+                .id(layerIndex)
+                .transition(.opacity)
+            }
+
+            HStack(spacing: 4) {
+                ForEach(0..<layerCount, id: \.self) { index in
+                    Circle()
+                        .fill(index == layerIndex ? Color.accentColor : Color.white.opacity(0.32))
+                        .frame(width: RadialOverlayLayout.layerDotSize, height: RadialOverlayLayout.layerDotSize)
+                        .scaleEffect(index == layerIndex ? 1.25 : 1)
+                }
+            }
+            .padding(RadialOverlayLayout.layerDotsPadding)
+            .background(Capsule().fill(.ultraThinMaterial))
+            .background(Capsule().fill(Color.black.opacity(0.32)))
+            .overlay(Capsule().strokeBorder(Color.white.opacity(0.1), lineWidth: hairline))
+        }
+        .animation(animatesLayerChange ? OverlayMotion.layerSwitch : nil, value: layerIndex)
+    }
+
+    private var number: some View {
+        Text("\(layerIndex + 1)")
+            .font(.system(size: 11, weight: .bold, design: .rounded))
+            .monospacedDigit()
+            .foregroundStyle(Color.accentColor)
+    }
+}
+
+private struct OverlayJoystick: View {
+    @ObservedObject var pointer: RadialOverlayPointer
+    let layout: RadialOverlayLayout
+    let deadZoneRadius: CGFloat
+    let centerSymbolName: String
+    let isSelected: Bool
+    let phase: OverlayPhase
+    let hairline: CGFloat
+
+    var body: some View {
+        let displacement = RadialOverlayLayout.puckDisplacement(
+            for: pointer.dragVector,
+            deadZoneRadius: deadZoneRadius,
+            travelRadius: layout.travelRadius
+        )
+
+        ZStack {
+            Circle()
+                .fill(Color.black.opacity(0.34))
+                .overlay(Circle().strokeBorder(Color.white.opacity(0.1), lineWidth: hairline))
+                .frame(width: layout.puckDiameter - 4, height: layout.puckDiameter - 4)
+
+            puck
+                .scaleEffect(isSelected ? 1.04 : 1)
+                .animation(OverlayMotion.selection, value: isSelected)
+                // Tracks the pointer 1:1; only springs when the phase changes
+                // (a cancel returns it to center, a new open resets it).
+                .offset(x: displacement.dx, y: -displacement.dy)
+                .animation(OverlayMotion.puckReturn, value: phase)
+        }
+    }
+
+    private var puck: some View {
+        ZStack {
+            Circle().fill(.ultraThinMaterial)
+            Circle().fill(Color.white.opacity(isSelected ? 0.12 : 0.05))
+            Circle().fill(
+                LinearGradient(
+                    colors: [.white.opacity(0.14), .clear],
+                    startPoint: .top,
+                    endPoint: .center
+                )
+            )
+            Circle().strokeBorder(Color.white.opacity(isSelected ? 0.5 : 0.22), lineWidth: hairline)
+
+            Image(systemName: centerSymbolName)
+                .font(.system(size: layout.puckDiameter * 0.38, weight: .medium))
+                .foregroundStyle(.white.opacity(isSelected ? 1 : 0.85))
+        }
+        .frame(width: layout.puckDiameter, height: layout.puckDiameter)
+        .compositingGroup()
+        .shadow(color: .black.opacity(0.36), radius: 10, y: 5)
     }
 }
